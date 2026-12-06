@@ -49,13 +49,13 @@ Item {
     // no `refresh` field on the monitor itself -- the modes array carries a
     // `current` flag instead, and reading a field that does not exist would have
     // shown an empty refresh picker on every output rather than failing loudly.
-    readonly property var activeMode: {
-        const modes = (current && current.modes) || [];
-        for (const m of modes)
+    function modeOf(o) {
+        for (const m of (o && o.modes) || [])
             if (m.current)
                 return m;
         return null;
     }
+    readonly property var activeMode: modeOf(current)
 
     // The logical size is width/height DIVIDED by the scale, so it is not a
     // mode. Compare against the mode list in mode terms.
@@ -74,64 +74,100 @@ Item {
     // you wanted is a mode set, and a mode set is a black screen for a moment --
     // so picking 2560x1440 from a list of a dozen would walk the monitor through
     // whatever you scrolled past. Edits collect here and go together on Apply.
+    //
+    // Keyed by output name: { "DP-1": { scale: "1" }, "HDMI-A-1": { x: 3840 } }.
+    // An arrangement is several monitors moved relative to each other, and
+    // dragging a tile selects it -- so edits that belonged to the SELECTED output
+    // and were dropped on every selection change meant moving the second monitor
+    // silently threw away the first one's move, and a set of displays could
+    // never be laid out in one Apply.
     property var pending: ({})
-    readonly property int pendingCount: Object.keys(pending).length
+    readonly property int pendingCount: {
+        let n = 0;
+        for (const k in pending)
+            n += Object.keys(pending[k]).length;
+        return n;
+    }
 
-    // Cleared when the selected output changes: a scale staged for one monitor
-    // must not be applied to the next one you click on.
-    onSelectedChanged: pending = ({})
-
-    function stage(key, value) {
+    function stage(name, fields) {
         const p = Object.assign({}, pending);
-        p[key] = value;
+        p[name] = Object.assign({}, p[name], fields);
         pending = p;
     }
 
-    // The staged value if there is one, else what the output reports.
+    // The selected output's staged value if there is one, else what it reports.
     function staged(key, live) {
-        return pending[key] !== undefined ? pending[key] : live;
+        const p = page.current ? pending[page.current.name] : undefined;
+        return p && p[key] !== undefined ? p[key] : live;
     }
 
+    // The outputs as they will be after Apply, which is what the canvas draws
+    // and snaps against. A staged scale or resolution changes an output's
+    // LOGICAL size -- a 3840x2160 panel going from 1.5 to 1 grows from 2560 to
+    // 3840 wide -- and drawn at its old size it could only be arranged against
+    // a layout that is about to stop existing.
+    readonly property var arranged: outputs.map(o => {
+        const p = pending[o.name];
+        if (!p)
+            return o;
+        const a = Object.assign({}, o);
+        if (p.x !== undefined) a.x = p.x;
+        if (p.y !== undefined) a.y = p.y;
+        // From the live logical size rather than the mode, because the mode is
+        // not rotated and the layout is: a portrait 1080x1920 output reports a
+        // 1920x1080 mode. A staged resolution is turned to match.
+        if (p.res !== undefined || p.scale !== undefined) {
+            let w = o.width * o.scale, h = o.height * o.scale;
+            if (p.res !== undefined) {
+                const r = p.res.split("x").map(Number);
+                [w, h] = (w > h) === (r[0] > r[1]) ? r : [r[1], r[0]];
+            }
+            const scale = Number(p.scale !== undefined ? p.scale : o.scale) || 1;
+            a.width = Math.round(w / scale);
+            a.height = Math.round(h / scale);
+        }
+        return a;
+    })
+
     function applyPending() {
-        const c = page.current;
-        if (!c) {
-            pending = ({});
-            return;
-        }
-        const p = pending;
-        const name = c.name;
-
-        // Resolution and refresh are one dispatch: set_output_mode takes WxH@Hz,
-        // so staging them separately and sending two would mode-set twice, the
-        // first time to a rate the new resolution may not even offer.
-        if (p.res !== undefined || p.hz !== undefined) {
-            const res = p.res !== undefined ? p.res : page.currentRes;
-            const hz = p.hz !== undefined
-                ? p.hz
-                : (page.activeMode
-                   ? String(Math.round(page.activeMode.refresh / 1000))
-                   : "");
-            dispatch("set_output_mode," + name + "," + res
-                     + (hz ? "@" + hz : ""));
-        }
-        if (p.scale !== undefined)
-            dispatch("set_output_scale," + name + "," + p.scale);
-        if (p.x !== undefined || p.y !== undefined) {
-            dispatch("set_output_position," + name + ","
-                     + (p.x !== undefined ? p.x : c.x) + ","
-                     + (p.y !== undefined ? p.y : c.y));
-        }
-        if (p.vrr !== undefined)
-            dispatch("set_output_vrr," + name + "," + (p.vrr ? 1 : 0));
-        // The per-output HDR BASELINE, not a runtime flip: the compositor
-        // resolves it against the global hdr-mode policy and any force_hdr
-        // client, and remembers it either way.
-        if (p.hdr !== undefined)
-            dispatch("set_output_hdr," + name + "," + (p.hdr ? 1 : 0));
-        if (p.icc !== undefined)
-            dispatch("set_output_icc," + name + "," + p.icc);
-
+        const all = pending;
         pending = ({});
+        for (const name in all) {
+            const c = Compositor.monitor(name);
+            if (!c)
+                continue;
+            const p = all[name];
+            const mode = page.modeOf(c);
+
+            // Resolution and refresh are one dispatch: set_output_mode takes
+            // WxH@Hz, so staging them separately and sending two would mode-set
+            // twice, the first time to a rate the new resolution may not even
+            // offer.
+            if (p.res !== undefined || p.hz !== undefined) {
+                const res = p.res !== undefined ? p.res
+                    : (mode ? mode.width + "x" + mode.height : "");
+                const hz = p.hz !== undefined ? p.hz
+                    : (mode ? String(Math.round(mode.refresh / 1000)) : "");
+                dispatch("set_output_mode," + name + "," + res
+                         + (hz ? "@" + hz : ""));
+            }
+            if (p.scale !== undefined)
+                dispatch("set_output_scale," + name + "," + p.scale);
+            if (p.x !== undefined || p.y !== undefined) {
+                dispatch("set_output_position," + name + ","
+                         + (p.x !== undefined ? p.x : c.x) + ","
+                         + (p.y !== undefined ? p.y : c.y));
+            }
+            if (p.vrr !== undefined)
+                dispatch("set_output_vrr," + name + "," + (p.vrr ? 1 : 0));
+            // The per-output HDR BASELINE, not a runtime flip: the compositor
+            // resolves it against the global hdr-mode policy and any force_hdr
+            // client, and remembers it either way.
+            if (p.hdr !== undefined)
+                dispatch("set_output_hdr," + name + "," + (p.hdr ? 1 : 0));
+            if (p.icc !== undefined)
+                dispatch("set_output_icc," + name + "," + p.icc);
+        }
     }
 
     Column {
@@ -163,16 +199,13 @@ Item {
         Arrange {
             width: parent.width
             height: Math.round(Cfg.fontPixelSize * 11)
-            outputs: page.outputs
-            selected: page.selected
+            outputs: page.arranged
+            selected: page.current ? page.current.name : ""
             onPicked: name => page.selected = name
             // Staged like everything else. The drag still snaps and still shows
             // where the monitor will land; it just does not rearrange the
             // desktop until Apply.
-            onMoved: (name, x, y) => {
-                page.stage("x", x);
-                page.stage("y", y);
-            }
+            onMoved: (name, x, y) => page.stage(name, { x: x, y: y })
         }
 
         // Elided: an output name is whatever the display's EDID says it is, and
@@ -216,7 +249,7 @@ Item {
                     return out.map(e => e.k);
                 }
                 current: page.staged("res", page.currentRes)
-                onPicked: v => page.stage("res", v)
+                onPicked: v => page.stage(page.current.name, { res: v })
             }
         }
 
@@ -247,7 +280,7 @@ Item {
                 current: page.staged("hz", page.activeMode
                     ? String(Math.round(page.activeMode.refresh / 1000))
                     : "")
-                onPicked: hz => page.stage("hz", hz)
+                onPicked: hz => page.stage(page.current.name, { hz: hz })
             }
         }
 
@@ -261,7 +294,7 @@ Item {
                 values: ["0.75", "1", "1.25", "1.5", "1.75", "2"]
                 current: page.staged("scale", page.current
                     ? String(page.current.scale) : "1")
-                onPicked: v => page.stage("scale", v)
+                onPicked: v => page.stage(page.current.name, { scale: v })
             }
         }
 
@@ -275,7 +308,7 @@ Item {
                 // itself off.
                 on: page.staged("vrr", page.current
                     ? page.current.vrr_enabled === true : false)
-                onToggled: v => page.stage("vrr", v)
+                onToggled: v => page.stage(page.current.name, { vrr: v })
             }
         }
 
@@ -293,7 +326,7 @@ Item {
                 // row reads vrr_enabled.
                 on: page.staged("hdr", page.current
                     ? page.current.hdr_enabled === true : false)
-                onToggled: v => page.stage("hdr", v)
+                onToggled: v => page.stage(page.current.name, { hdr: v })
             }
         }
 
@@ -306,7 +339,7 @@ Item {
                 value: page.staged("icc",
                     (page.current && page.current.icc_profile) || "")
                 placeholder: "/path/to/profile.icm (SDR)"
-                onCommitted: v => page.stage("icc", v)
+                onCommitted: v => page.stage(page.current.name, { icc: v })
             }
         }
 

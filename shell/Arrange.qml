@@ -124,8 +124,14 @@ Item {
                     // gap is dead space no window can occupy, and the canvas is
                     // drawn at a fraction of real size, so flush is a value you
                     // could only hit by luck.
+                    //
+                    // The reach is measured on the CANVAS, not the desktop. It
+                    // was 80 layout pixels, which is ~10px here for a 1080p
+                    // pair and under 6px once 4K monitors push the bounding box
+                    // past 7000 -- too small to aim at, so large monitors could
+                    // not be made flush at all.
                     let sx = tile.lx, sy = tile.ly;
-                    const snap = 80;
+                    const snap = Cfg.fontPixelSize / root.zoom;
                     for (const o of root.outputs) {
                         if (o.name === tile.modelData.name)
                             continue;
