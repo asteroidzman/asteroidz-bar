@@ -44,12 +44,21 @@ Singleton {
     // which would race with the very first change. That initial push is also
     // what makes RECONNECTING sound: a re-subscribe replays the full current
     // state, so nothing accumulated during an outage is missed.
-    function watch(command, onJson) {
-        if (!connected)
+    //
+    // `path` is for a socket that is NOT the compositor's but keeps the same
+    // contract -- one JSON command line in, JSON lines out, `watch` streaming
+    // and everything else one reply then EOF. matrix-service (see
+    // WhatsAppService.qml) is that, and it needs exactly the reconnection and
+    // lifetime handling below; a second copy of all of it would be the same
+    // hard-won lessons with a second chance to forget one.
+    function watch(command, onJson, path) {
+        const target = path || socketPath;
+        if (target === "")
             return null;
         return watchComponent.createObject(root, {
             command: command,
-            handler: onJson
+            handler: onJson,
+            path: target
         });
     }
 
@@ -81,6 +90,7 @@ Singleton {
             id: ctl
             required property string command
             required property var handler
+            required property string path
 
             // Failed attempts in a row, for the backoff. Reset on success so
             // the next outage starts from the short interval again.
@@ -129,7 +139,7 @@ Singleton {
         Socket {
             required property var ctl
 
-            path: root.socketPath
+            path: ctl.path
             connected: true
 
             onConnectionStateChanged: {
@@ -185,12 +195,16 @@ Singleton {
     // `onJson` receives the parsed reply. It is not called at all if the
     // compositor is not there, which is the same "draw defaults, do not
     // refuse" stance the rest of this singleton takes.
-    function request(command, onJson) {
-        if (!connected)
+    //
+    // `path` as for watch(): another socket with the same contract.
+    function request(command, onJson, path) {
+        const target = path || socketPath;
+        if (target === "")
             return;
         requestComponent.createObject(root, {
             command: command,
-            handler: onJson
+            handler: onJson,
+            path: target
         });
     }
 

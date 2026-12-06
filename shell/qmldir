@@ -46,3 +46,5 @@ singleton ClipboardService 1.0 ClipboardService.qml
 CalendarPanel 1.0 CalendarPanel.qml
 singleton CalendarService 1.0 CalendarService.qml
 ProcessPanel 1.0 ProcessPanel.qml
+WhatsAppPanel 1.0 WhatsAppPanel.qml
+singleton WhatsAppService 1.0 WhatsAppService.qml
