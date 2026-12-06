@@ -123,6 +123,8 @@ Row {
                 return mpdComponent;
             case "agents":
                 return agentsComponent;
+            case "whatsapp":
+                return whatsappComponent;
             default:
                 return null;
             }
@@ -212,6 +214,11 @@ Row {
     Component {
         id: clipboardComponent
         Clipboard { bar: root.bar }
+    }
+
+    Component {
+        id: whatsappComponent
+        WhatsApp { bar: root.bar }
     }
 
     Component {

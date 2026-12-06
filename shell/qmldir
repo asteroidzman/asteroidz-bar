@@ -48,3 +48,5 @@ singleton CalendarService 1.0 CalendarService.qml
 ProcessPanel 1.0 ProcessPanel.qml
 AgentsPanel 1.0 AgentsPanel.qml
 singleton AgentsService 1.0 AgentsService.qml
+WhatsAppPanel 1.0 WhatsAppPanel.qml
+singleton WhatsAppService 1.0 WhatsAppService.qml

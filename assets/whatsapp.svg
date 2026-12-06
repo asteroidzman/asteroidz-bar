@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- A speech bubble with a handset in it: the WhatsApp module's pill.
+
+     Solid white, filled paths, no strokes, for the reason clipboard.svg gives
+     at length: the bar tints icons through a ColorOverlay, which paints the
+     alpha channel and throws the source colour away, so only coverage
+     survives. That is also why this is the SHAPE people know rather than the
+     brand's green: the tint is what says whether anything is unread.
+
+     The bubble is a ring (evenodd) with its tail at the lower left, because a
+     filled disc at 24px is a dot and the handset inside it would vanish.
+
+     No double hyphen anywhere in here. It is not legal inside an XML comment
+     and rsvg refuses the whole file. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- the bubble, a ring, with its tail -->
+  <path fill="#ffffff" fill-rule="evenodd"
+        d="M12.4 2.2a9.6 9.6 0 1 1-4.7 18l-5.2 1.5 1.6-5A9.6 9.6 0 0 1 12.4 2.2zm0 1.9a7.7 7.7 0 0 0-6.6 11.7l.2.4-.9 2.8 3-.8.4.2A7.7 7.7 0 1 0 12.4 4.1z"/>
+
+  <!-- the handset -->
+  <path fill="#ffffff" transform="translate(7.3 6.6) scale(0.46)"
+        d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+</svg>

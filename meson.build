@@ -79,6 +79,8 @@ install_data(
 		'shell/Toggle.qml',
 		'shell/Slider.qml',
 		'shell/Field.qml',
+		'shell/WhatsAppService.qml',
+		'shell/WhatsAppPanel.qml',
 	],
 	install_dir: qmldir,
 )
@@ -94,7 +96,8 @@ install_data(
 # path: Cfg.iconDir ends with /usr/share, so `asteroidz-bar/clipboard.svg`
 # resolves to /usr/share/asteroidz-bar/clipboard.svg through that last root.
 install_data(
-	['assets/clipboard.svg', 'assets/mpd.svg', 'assets/agents.svg'],
+	['assets/clipboard.svg', 'assets/mpd.svg', 'assets/agents.svg',
+	 'assets/whatsapp.svg'],
 	install_dir: qmldir,
 )
 
@@ -135,6 +138,7 @@ install_data(
 		'shell/modules/Mpd.qml',
 		'shell/modules/Clipboard.qml',
 		'shell/modules/Agents.qml',
+		'shell/modules/WhatsApp.qml',
 	],
 	install_dir: qmldir / 'modules',
 )
