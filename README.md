@@ -1125,6 +1125,70 @@ Super+v { spawn "qs -p /usr/share/asteroidz-bar/shell.qml ipc call clipboard tog
 compares, or the panel opens on all of them at once. `pause` and `clear` are
 there too.
 
+## Agents
+
+`agents` in a module list. The Claude Code sessions running on this machine:
+how many, which project each is in, which monitor and tag its window is on,
+whether it is working, idle, or waiting for you — the pill turns the accent
+colour when one is — and the last thing it asked. Click a row to go to its
+window; type in the field under it and Enter sends that line to *that*
+session, without leaving the window you are in.
+
+**The bar is told, it never looks.** `asteroidz-bar-agent-hook` is a Claude
+Code hook: each event becomes one `qs ipc call agents report …` on the running
+shell, the same door the keybinds use. It finds the agent's window by walking
+up `/proc` to the `kitty` it runs in, and reports kitty's window id and
+remote-control socket from the environment kitty gave it. It never blocks or
+fails a session: no bar, a hung `qs`, bad input — all exit 0, inside a
+three-second bound.
+
+Add to `~/.claude/settings.json`, beside whatever hooks are already there (an
+event's list takes several entries; this is one more):
+
+```json
+{
+  "hooks": {
+    "SessionStart":     [{ "hooks": [{ "type": "command", "command": "/usr/bin/asteroidz-bar-agent-hook", "timeout": 5 }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "/usr/bin/asteroidz-bar-agent-hook", "timeout": 5 }] }],
+    "PostToolUse":      [{ "hooks": [{ "type": "command", "command": "/usr/bin/asteroidz-bar-agent-hook", "timeout": 5 }] }],
+    "Notification":     [{ "hooks": [{ "type": "command", "command": "/usr/bin/asteroidz-bar-agent-hook", "timeout": 5 }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "/usr/bin/asteroidz-bar-agent-hook", "timeout": 5 }] }],
+    "SessionEnd":       [{ "hooks": [{ "type": "command", "command": "/usr/bin/asteroidz-bar-agent-hook", "timeout": 5 }] }]
+  }
+}
+```
+
+`PostToolUse` is what clears "needs you" once a permission prompt is answered
+— without it the agent reads as waiting for the rest of its turn. Subagents'
+events are ignored; their `Stop` is not the session's.
+
+Typing into the window is kitty remote control, so kitty has to allow it, on a
+socket of its own per kitty process:
+
+```
+allow_remote_control socket-only
+listen_on unix:@kitty-{kitty_pid}
+```
+
+Without that the row still shows and still focuses; the field is replaced by a
+line saying what is missing. A session with no `kitty` above it — one inside a
+multiplexer that outlived the terminal it was started from — has no window to
+focus or type into, and says that instead.
+
+The list lives in `$XDG_STATE_HOME/asteroidz-bar/agents.json`, so a bar restart
+does not forget an idle agent that has nothing to say until it is spoken to.
+Agents whose `claude` process is gone are dropped on load and once a minute —
+closing a kitty window kills claude without `SessionEnd` ever running.
+
+| | |
+|---|---|
+| `report <session> <state> <cwd> <message> <claude-pid> <kitty-pid> <window-id> <listen-on>` | what the hook calls; `state` is `working`, `idle` or `needs_you` |
+| `end <session>` | forgets it |
+| `list` | every agent, as JSON |
+| `send <session> <text>` | types a line into that agent's window and presses Enter |
+| `focus <session>` | goes to that agent's window |
+| `toggle` | opens the panel on the focused monitor |
+
 ## The calendar
 
 Click the clock. A month you can page through, and the day you picked written
