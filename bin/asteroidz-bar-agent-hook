@@ -1,0 +1,135 @@
+#!/usr/bin/python3 -I
+# Claude Code's hooks, reported to the bar's agents tracker.
+#
+# Claude Code runs this for every hook event it is configured for, with the
+# event as JSON on stdin. It turns that into one call on the running bar --
+#
+#     qs -p <shell.qml> ipc call agents report <session> <state> <cwd> ...
+#
+# -- the same door every keybind on this desktop already uses, so there is no
+# socket, no daemon and no file the two sides have to agree on.
+#
+# Two rules above everything else, because this runs INSIDE somebody's coding
+# session: it never blocks it and it never fails it. A bar that is not running,
+# a qs that hangs, input that is not JSON -- each of those ends in exit 0, and
+# the call to the bar is bounded by a timeout well under the one the hook entry
+# gives Claude Code.
+#
+# ── where the agent is ────────────────────────────────────────────────────────
+#
+# The bar wants to know which WINDOW an agent lives in, so it can focus it and
+# type into it. That is answered by walking up /proc from this process: the
+# first `claude` above us is the agent itself (which the bar uses to tell
+# whether it is still alive), and the first `kitty` above that is the terminal
+# whose window it is drawn in.
+#
+# The kitty window id and the remote-control address come from the
+# environment, which kitty sets for everything it starts and which reaches us
+# through claude. They are reported ONLY when a kitty process really is an
+# ancestor: a session running under a multiplexer that outlived the kitty it
+# was started from carries KITTY_WINDOW_ID and KITTY_PID for a window that no
+# longer exists, and typing into "window 1" of whatever kitty now owns that
+# number would be typing into a stranger's prompt.
+
+import json
+import os
+import subprocess
+import sys
+
+SHELL_QML = os.environ.get("ASTEROIDZ_BAR_SHELL") or "@SHELLDIR@/shell.qml"
+
+# Hook event -> what the bar shows. Anything not listed is ignored, so a hook
+# entry for an event this does not understand costs one python start and
+# nothing else.
+#
+# PostToolUse is here for one reason: a permission prompt raises Notification,
+# and the next thing that happens after it is answered is the tool running --
+# without this the agent would read "needs you" for the whole rest of the turn,
+# long after it stopped needing anyone.
+STATES = {
+    "SessionStart": "idle",
+    "UserPromptSubmit": "working",
+    "PostToolUse": "working",
+    "Notification": "needs_you",
+    "Stop": "idle",
+}
+
+
+def ancestors():
+    """(pid, comm) for every process above this one, nearest first."""
+    pid = os.getppid()
+    while pid > 1:
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                stat = f.read()
+        except OSError:
+            return
+        # comm is parenthesised and may itself contain spaces or brackets, so
+        # it runs to the LAST ')' and the fields after it are space-separated.
+        close = stat.rindex(")")
+        yield pid, stat[stat.index("(") + 1:close]
+        pid = int(stat[close + 2:].split()[1])
+
+
+def main():
+    try:
+        event = json.load(sys.stdin)
+    except ValueError:
+        return
+    # A subagent's events describe the subagent's turn, not the session's: its
+    # Stop is not the agent finishing, and reporting it would flip the session
+    # to idle while its parent is still working.
+    if not isinstance(event, dict) or event.get("agent_id"):
+        return
+
+    session = str(event.get("session_id") or "")
+    name = event.get("hook_event_name") or ""
+    if session == "":
+        return
+
+    if name == "SessionEnd":
+        args = ["end", session]
+    elif name in STATES:
+        claude_pid = kitty_pid = 0
+        for pid, comm in ancestors():
+            if claude_pid == 0 and comm == "claude":
+                claude_pid = pid
+            elif comm == "kitty":
+                kitty_pid = pid
+                break
+
+        window_id = listen_on = ""
+        if kitty_pid:
+            window_id = os.environ.get("KITTY_WINDOW_ID", "")
+            listen_on = os.environ.get("KITTY_LISTEN_ON", "")
+
+        message = (event.get("message") or "") if name == "Notification" else ""
+        args = [
+            "report", session, STATES[name], str(event.get("cwd") or ""),
+            message, str(claude_pid), str(kitty_pid), window_id or "0",
+            listen_on,
+        ]
+    else:
+        return
+
+    # Absolute path for the same reason the launcher uses one, and no output
+    # anywhere: what a hook prints on stdout is shown to the model for some
+    # events, and the bar's reply is nobody's business there.
+    #
+    # The `--` is not decoration. qs parses every argument after `call` for
+    # options, so a notification that happened to start with a dash was taken
+    # for a flag, and the whole call refused with a usage message nobody sees.
+    subprocess.run(
+        ["/usr/bin/qs", "-p", SHELL_QML, "ipc", "call", "--", "agents"] + args,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=3,
+    )
+
+
+try:
+    main()
+except Exception:
+    pass
+sys.exit(0)

@@ -61,6 +61,8 @@ install_data(
 		'shell/CalendarService.qml',
 		'shell/ClipboardPanel.qml',
 		'shell/ProcessPanel.qml',
+		'shell/AgentsPanel.qml',
+		'shell/AgentsService.qml',
 		'shell/ClipboardService.qml',
 		'shell/AudioPanel.qml',
 		'shell/AudioDeviceRow.qml',
@@ -91,7 +93,10 @@ install_data(
 # Installed into the shell's own datadir, which needs no change to the search
 # path: Cfg.iconDir ends with /usr/share, so `asteroidz-bar/clipboard.svg`
 # resolves to /usr/share/asteroidz-bar/clipboard.svg through that last root.
-install_data(['assets/clipboard.svg', 'assets/mpd.svg'], install_dir: qmldir)
+install_data(
+	['assets/clipboard.svg', 'assets/mpd.svg', 'assets/agents.svg'],
+	install_dir: qmldir,
+)
 
 # D-Bus activation for org.freedesktop.Notifications -- see the file's own
 # header for why its Exec waits rather than starting anything.
@@ -129,6 +134,7 @@ install_data(
 		'shell/modules/Power.qml',
 		'shell/modules/Mpd.qml',
 		'shell/modules/Clipboard.qml',
+		'shell/modules/Agents.qml',
 	],
 	install_dir: qmldir / 'modules',
 )
@@ -357,6 +363,19 @@ conf.set('SHELLDIR', get_option('prefix') / qmldir)
 configure_file(
 	input: 'bin/asteroidz-bar',
 	output: 'asteroidz-bar',
+	configuration: conf,
+	format: 'cmake@',
+	install: true,
+	install_dir: get_option('bindir'),
+	install_mode: 'rwxr-xr-x',
+)
+
+# Claude Code's hook for the agents tracker. Configured the same way and for the
+# same reason as the launcher: it calls the running shell by its path, and the
+# installed copy has to name the installed shell.
+configure_file(
+	input: 'bin/asteroidz-bar-agent-hook',
+	output: 'asteroidz-bar-agent-hook',
 	configuration: conf,
 	format: 'cmake@',
 	install: true,

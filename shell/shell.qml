@@ -56,6 +56,11 @@ ShellRoot {
         // to suggest why. The panel refers to the C++ Calendar singleton, not
         // to this one, so there is no other reference to rely on.
         void CalendarService.objectName;
+        // And the agents tracker, which Claude Code's hooks call through `ipc
+        // call agents report` whether or not its pill is on any bar -- an
+        // agent that started while the pill was not placed should still be
+        // there once it is.
+        void AgentsService.count;
         // One font setting, pushed to the toolkits that each keep their own.
         //
         // `theme { font }` is where a font is chosen, and nothing else on the

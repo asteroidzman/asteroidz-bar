@@ -121,6 +121,8 @@ Row {
                 return clipboardComponent;
             case "mpd":
                 return mpdComponent;
+            case "agents":
+                return agentsComponent;
             default:
                 return null;
             }
@@ -200,6 +202,11 @@ Row {
     Component {
         id: mpdComponent
         Mpd { bar: root.bar }
+    }
+
+    Component {
+        id: agentsComponent
+        Agents { bar: root.bar }
     }
 
     Component {
