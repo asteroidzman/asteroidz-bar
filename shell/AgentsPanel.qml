@@ -1,10 +1,11 @@
 // The agents, one row each: where it is, what it is doing, what it last asked,
 // and a line to answer it from.
 //
-// Clicking the top of a row goes to the agent's window. The field under it
-// types into that window without going there -- which is most of the point:
-// "yes, carry on" to an agent on another monitor should not cost the window
-// you are working in.
+// Clicking the top of a row opens it: for an agent in herdr, the tail of its
+// terminal, kept fresh while it is open, so you can follow what it says from
+// here. The arrow goes to the agent's window. The field under it types into the
+// agent without going there -- which is most of the point: "yes, carry on" to
+// an agent on another monitor should not cost the window you are working in.
 //
 // ── why the rows are not sorted by state ────────────────────────────────────
 //
@@ -63,6 +64,16 @@ Item {
         if (s < 86400)
             return Math.floor(s / 3600) + "h";
         return Math.floor(s / 86400) + "d";
+    }
+
+    // The open row, by session id, and its output re-read while it is open.
+    property string expanded: ""
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.expanded !== ""
+        triggeredOnStart: true
+        onTriggered: AgentsService.peek(AgentsService.agents[root.expanded])
     }
 
     readonly property var stateText: ({
@@ -139,7 +150,7 @@ Item {
 
                                 Row {
                                     id: head
-                                    width: parent.width
+                                    width: parent.width - goTo.width - 6
                                     spacing: 6
 
                                     Text {
@@ -190,7 +201,12 @@ Item {
                                     anchors.top: head.bottom
                                     width: parent.width
                                     visible: text !== ""
-                                    text: row.agent ? row.agent.message : ""
+                                    // What it last asked for, else herdr's
+                                    // title for the session, which is what it
+                                    // is working on.
+                                    text: row.agent
+                                        ? (row.agent.message || row.agent.title || "")
+                                        : ""
                                     elide: Text.ElideRight
                                     color: row.needs ? Cfg.fg : root.dim
                                     font.family: Cfg.fontFamily
@@ -201,10 +217,58 @@ Item {
 
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 TapHandler {
-                                    onTapped: {
-                                        AgentsService.focus(row.agent);
-                                        root.closeRequested();
+                                    onTapped: root.expanded =
+                                        root.expanded === row.modelData
+                                            ? "" : row.modelData
+                                }
+
+                                // Declared after the row's TapHandler so it
+                                // takes the click on top of it.
+                                Text {
+                                    id: goTo
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    text: "↗"
+                                    color: Cfg.fg
+                                    font.family: Cfg.fontFamily
+                                    font.pointSize: Cfg.fontSizeSmall
+                                    font.hintingPreference: Font.PreferFullHinting
+
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    TapHandler {
+                                        onTapped: {
+                                            AgentsService.focus(row.agent);
+                                            root.closeRequested();
+                                        }
                                     }
+                                }
+                            }
+
+                            // The tail of its terminal, as herdr renders it --
+                            // monospace, because Claude Code draws boxes and
+                            // rules that only line up in one.
+                            Rectangle {
+                                width: parent.width
+                                visible: root.expanded === row.modelData
+                                         && row.agent !== null
+                                         && !!row.agent.herdr_pane
+                                height: visible ? out.implicitHeight + 8 : 0
+                                radius: Cfg.themeRadius
+                                color: Qt.rgba(0, 0, 0, 0.25)
+                                clip: true
+
+                                Text {
+                                    id: out
+                                    x: 4
+                                    y: 4
+                                    width: parent.width - 8
+                                    wrapMode: Text.WrapAnywhere
+                                    textFormat: Text.PlainText
+                                    text: AgentsService.peekSession === row.modelData
+                                        ? AgentsService.peekText : "…"
+                                    color: Cfg.fg
+                                    font.family: "monospace"
+                                    font.pointSize: Cfg.fontSizeSmall
                                 }
                             }
 

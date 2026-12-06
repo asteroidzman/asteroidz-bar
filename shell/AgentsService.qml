@@ -16,6 +16,18 @@ pragma Singleton
 // remote-control address (to type into that exact window, not merely the
 // focused one in that kitty).
 //
+// ── herdr ───────────────────────────────────────────────────────────────────
+//
+// Sessions run inside herdr (a terminal multiplexer for agents) are not in any
+// kitty window of their own: herdr's server outlives the kitty it was started
+// from, so the hook finds no kitty above them and kitty remote control has
+// nothing to type into. herdr can do all of it instead -- it knows every agent
+// pane, its status and its session id, and `herdr agent prompt` submits text to
+// one. So when herdr is installed it is polled for its agent list (its events
+// are per pane, so there is no single stream to subscribe to), its agents are
+// merged into the same records by session id, and prompting, focusing and
+// reading output go through herdr for any record that has a pane.
+//
 // ── surviving a restart ─────────────────────────────────────────────────────
 //
 // The list is written to $XDG_STATE_HOME/asteroidz-bar/agents.json, beside the
@@ -40,7 +52,8 @@ Singleton {
     id: root
 
     // session id -> { session_id, started, cwd, state, message, claude_pid,
-    //                 kitty_pid, kitty_window_id, listen_on, updated }
+    //                 kitty_pid, kitty_window_id, listen_on, updated,
+    //                 herdr_pane, title }
     property var agents: ({})
 
     readonly property int count: Object.keys(agents).length
@@ -63,7 +76,9 @@ Singleton {
     function report(sessionId, state, cwd, message, claudePid, kittyPid,
                     windowId, listenOn) {
         const old = agents[sessionId] || {};
-        put(sessionId, {
+        // Over the old record, not instead of it: herdr's fields are not the
+        // hook's to forget.
+        put(sessionId, Object.assign({}, old, {
             session_id: sessionId,
             // When the bar first heard of it, which is what the panel orders
             // by -- see the note there on why it is not ordered by state.
@@ -79,7 +94,7 @@ Singleton {
             kitty_window_id: windowId,
             listen_on: listenOn,
             updated: Date.now()
-        });
+        }));
     }
 
     // ── where ───────────────────────────────────────────────────────────────
@@ -107,6 +122,8 @@ Singleton {
     // "DP-1 · 3": the monitor and the tag, which is how you would go and find
     // the window by hand.
     function placeOf(a) {
+        if (a.herdr_pane)
+            return "herdr " + a.herdr_pane;
         const c = clientOf(a);
         if (!c)
             return "";
@@ -115,7 +132,7 @@ Singleton {
     }
 
     function canType(a) {
-        return a.listen_on !== "" && a.kitty_window_id > 0;
+        return !!a.herdr_pane || (a.listen_on !== "" && a.kitty_window_id > 0);
     }
 
     // Focus the window, and inside kitty the tab and split it is in.
@@ -125,6 +142,11 @@ Singleton {
     // tab in a window that may be on another tag. Each is a no-op where the
     // other would have been enough.
     function focus(a) {
+        if (a.herdr_pane) {
+            herdrFocus.pane = a.herdr_pane;
+            herdrFocus.running = true;
+            return;
+        }
         const c = clientOf(a);
         if (c)
             Ipc.dispatch("dispatch client," + c.id + ",focus_id");
@@ -156,6 +178,13 @@ Singleton {
             return false;
         sendError = "";
         sender.session = a.session_id;
+        // herdr submits the prompt itself, Enter included, and takes the text
+        // as one literal argument.
+        if (a.herdr_pane) {
+            sender.command = ["herdr", "agent", "prompt", a.herdr_pane, text];
+            sender.running = true;
+            return true;
+        }
         sender.command = ["sh", "-c",
             "kitty @ --to \"$1\" send-text --match \"id:$2\" "
             + "--bracketed-paste auto -- \"$3\" && sleep 0.1 && "
@@ -177,7 +206,143 @@ Singleton {
             if (code !== 0) {
                 root.sendErrorSession = session;
                 root.sendError = senderErr.text.trim().split("\n").pop()
-                    || ("kitty @ exited " + code);
+                    || (command[0] + " exited " + code);
+            }
+        }
+    }
+
+    // ── herdr's agents ──────────────────────────────────────────────────────
+
+    function herdrState(status) {
+        if (status === "working")
+            return "working";
+        if (status === "blocked")
+            return "needs_you";
+        return "idle";
+    }
+
+    Process {
+        id: herdrList
+        command: ["herdr", "agent", "list"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let list;
+                try {
+                    list = JSON.parse(text).result.agents;
+                } catch (e) {
+                    return;
+                }
+                const next = Object.assign({}, root.agents);
+                const seen = {};
+                for (const h of list) {
+                    const id = (h.agent_session && h.agent_session.value)
+                        || ("herdr:" + h.pane_id);
+                    seen[id] = true;
+                    const old = next[id] || {};
+                    const state = root.herdrState(h.agent_status);
+                    next[id] = Object.assign({}, old, {
+                        session_id: id,
+                        started: old.started || Date.now(),
+                        cwd: old.cwd || h.cwd || "",
+                        state: state,
+                        message: old.message || "",
+                        claude_pid: old.claude_pid || 0,
+                        kitty_pid: old.kitty_pid || 0,
+                        kitty_window_id: old.kitty_window_id || 0,
+                        listen_on: old.listen_on || "",
+                        herdr_pane: h.pane_id,
+                        title: h.terminal_title_stripped || "",
+                        updated: state === old.state && old.updated
+                            ? old.updated : Date.now()
+                    });
+                }
+                // A pane herdr no longer lists is an agent that is gone, even
+                // if its SessionEnd never ran.
+                for (const id in next)
+                    if (next[id].herdr_pane && !seen[id])
+                        delete next[id];
+                const json = JSON.stringify(next);
+                if (json !== JSON.stringify(root.agents)) {
+                    root.agents = next;
+                    writer.setText(json);
+                }
+            }
+        }
+        // Not installed, or its server not running: ask again rarely.
+        onExited: code => herdrTimer.interval = code === 0 ? 2000 : 30000
+    }
+
+    Timer {
+        id: herdrTimer
+        interval: 2000
+        repeat: true
+        running: true
+        triggeredOnStart: true
+        onTriggered: if (!herdrList.running) herdrList.running = true
+    }
+
+    // Going to a herdr agent is two steps: select its pane in herdr, and bring
+    // up the kitty window the herdr client is attached in. That window is
+    // found the way the hook finds kitty -- up the parent chain, from the
+    // client process this time -- with one `ps` instead of /proc reads.
+    Process {
+        id: herdrFocus
+        property string pane: ""
+        command: ["ps", "-eo", "pid=,ppid=,comm=,args="]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const procs = {};
+                const clients = [];
+                for (const line of text.split("\n")) {
+                    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/);
+                    if (!m)
+                        continue;
+                    procs[m[1]] = { ppid: m[2], comm: m[3] };
+                    if (m[3] === "herdr" && !/\bserver\b/.test(m[4]))
+                        clients.push(m[1]);
+                }
+                for (const pid of clients) {
+                    let p = procs[pid];
+                    let cur = pid;
+                    while (p && p.comm !== "kitty" && cur !== "1") {
+                        cur = p.ppid;
+                        p = procs[cur];
+                    }
+                    if (!p)
+                        continue;
+                    void Compositor.generation;
+                    for (const c of Compositor.clients)
+                        if (String(c.pid) === cur)
+                            Ipc.dispatch("dispatch client," + c.id + ",focus_id");
+                    break;
+                }
+                Quickshell.execDetached(["herdr", "agent", "focus",
+                                         herdrFocus.pane]);
+            }
+        }
+    }
+
+    // The tail of an agent's terminal, for the panel to show what it is
+    // saying without going there. One read at a time, for one session.
+    property string peekSession: ""
+    property string peekText: ""
+
+    function peek(a) {
+        if (!a || !a.herdr_pane || herdrRead.running)
+            return;
+        herdrRead.session = a.session_id;
+        herdrRead.command = ["herdr", "agent", "read", a.herdr_pane,
+                             "--source", "recent", "--lines", "16"];
+        herdrRead.running = true;
+    }
+
+    Process {
+        id: herdrRead
+        property string session: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.peekSession = herdrRead.session;
+                root.peekText = text.replace(/\s+$/, "");
             }
         }
     }
