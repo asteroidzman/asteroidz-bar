@@ -1356,9 +1356,11 @@ for every setting.
 
 `home` in a module list. The pill is drawn as the thermostat: a ring around a
 face showing the setpoint, orange while heating, blue while cooling, a fan
-while only the fan runs. Clicking it opens a menu with the room temperature,
-Warmer and Cooler steps, and a checked row per switch or light that toggles
-it. Scrolling on the pill also moves the setpoint.
+while only the fan runs. Clicking it opens a large one used the same way as
+the one on the wall: drag around the ring (or scroll) to turn it, clockwise
+warmer. Ticks show the room temperature against the setpoint. Below it are the
+thermostat's modes, Eco, and a switch per plug or light. Scrolling on the pill
+also turns it.
 
 ```kdl
 home-assistant {
