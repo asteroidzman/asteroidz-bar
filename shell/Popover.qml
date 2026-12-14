@@ -44,7 +44,7 @@ import "."
 PanelWindow {
     id: root
 
-    // [{ text, icon, enabled, separator, submenu, checked, input, value }]
+    // [{ text, icon, enabled, info, separator, submenu, checked, input, value }]
     property var rows: []
     // A whole component instead of rows, for a panel that is a form rather
     // than a list of one-line targets.
@@ -328,7 +328,10 @@ PanelWindow {
                         text: row.modelData.input
                             ? (row.modelData.text || "") + ": "
                             : (row.modelData.text || "")
+                        // `info` is a disabled row that is a reading, not
+                        // a refused action: unclickable, but not dimmed.
                         color: row.modelData.enabled === false
+                               && !row.modelData.info
                             ? Qt.rgba(Cfg.fg.r, Cfg.fg.g, Cfg.fg.b, Cfg.fg.a * 0.4)
                             : Cfg.fg
                         font.family: Cfg.fontFamily

@@ -112,19 +112,19 @@ Pill {
 
         const rows = [
             { text: (condition || wmoText[code] || "Unknown") + "  ·  " + tempC + "°C",
-              icon: art(), enabled: false }
+              icon: art(), enabled: false, info: true }
         ];
         if (alert !== "")
-            rows.push({ text: alert, enabled: false });
+            rows.push({ text: alert, enabled: false, info: true });
         if (place !== "")
-            rows.push({ text: place, enabled: false });
+            rows.push({ text: place, enabled: false, info: true });
         if (forecast.length > 0) {
             rows.push({ separator: true });
             for (const d of forecast) {
                 rows.push({
                     text: d.day + "   " + d.text,
                     icon: "asteroidz-bar/weather/" + d.icon + ".svg",
-                    enabled: false
+                    enabled: false, info: true
                 });
             }
         }
