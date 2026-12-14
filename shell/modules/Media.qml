@@ -120,10 +120,11 @@ Row {
     Pill {
         icons: ["asteroidz-bar/media-cava/prev.svg"]
         iconTint: Cfg.fg
-        // Full size, like every other icon in the centre section. These SVGs
-        // fill their viewBox edge to edge, and so do the weather and idle
-        // glyphs beside them: the two-thirds scale this once had drew the
-        // transport visibly smaller than its neighbours.
+        // These SVGs fill their viewBox edge to edge, with none of the margin
+        // a themed icon carries, so at the pill's full height they tower over
+        // every other glyph on the bar. Two thirds puts their ink on the same
+        // optical size as the status icons beside them.
+        iconScale: 0.66
         paddingX: 0
         fixedWidth: iconSize + 2 * Cfg.borderWidth + 1
         onClicked: root.goPrevious()
@@ -134,6 +135,7 @@ Row {
         icons: [root.playing ? "asteroidz-bar/media-cava/pause.svg"
                              : "asteroidz-bar/media-cava/play.svg"]
         iconTint: Cfg.fg
+        iconScale: 0.66
         paddingX: 0
         fixedWidth: iconSize + 2 * Cfg.borderWidth + 1
         onClicked: root.goToggle()
@@ -142,6 +144,7 @@ Row {
     Pill {
         icons: ["asteroidz-bar/media-cava/next.svg"]
         iconTint: Cfg.fg
+        iconScale: 0.66
         paddingX: 0
         fixedWidth: iconSize + 2 * Cfg.borderWidth + 1
         onClicked: root.goNext()
