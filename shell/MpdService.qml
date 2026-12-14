@@ -63,6 +63,19 @@ Singleton {
     readonly property bool connected:
         cmdSock !== null && cmdSock.connected
 
+    // Only the connection waiting in `idle` is exempt from MPD's inactivity
+    // timeout (60 seconds by default). Keep the command connection alive too,
+    // otherwise a quiet daemon makes the library pill disappear every minute.
+    Timer {
+        interval: 25000
+        running: root.connected
+        repeat: true
+        onTriggered: {
+            if (root.inflight === null && root.pending.length === 0)
+                root.send("ping");
+        }
+    }
+
     function reconnect() {
         root.generation++;
     }
