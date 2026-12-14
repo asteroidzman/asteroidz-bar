@@ -97,7 +97,7 @@ install_data(
 # resolves to /usr/share/asteroidz-bar/clipboard.svg through that last root.
 install_data(
 	['assets/clipboard.svg', 'assets/mpd.svg', 'assets/agents.svg',
-	 'assets/whatsapp.svg'],
+	 'assets/whatsapp.svg', 'assets/home.svg'],
 	install_dir: qmldir,
 )
 
@@ -139,6 +139,7 @@ install_data(
 		'shell/modules/Clipboard.qml',
 		'shell/modules/Agents.qml',
 		'shell/modules/WhatsApp.qml',
+		'shell/modules/Home.qml',
 	],
 	install_dir: qmldir / 'modules',
 )

@@ -175,7 +175,7 @@ Singleton {
     readonly property var builtins: [
         "tags", "layout", "title", "clock", "battery", "network", "volume",
         "media", "idle", "notify", "weather", "tray", "power",
-        "cpu", "memory", "clipboard", "agents", "whatsapp"
+        "cpu", "memory", "clipboard", "agents", "whatsapp", "home"
     ]
 
     readonly property var available: {

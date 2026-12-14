@@ -125,6 +125,8 @@ Row {
                 return agentsComponent;
             case "whatsapp":
                 return whatsappComponent;
+            case "home":
+                return homeComponent;
             default:
                 return null;
             }
@@ -219,6 +221,11 @@ Row {
     Component {
         id: whatsappComponent
         WhatsApp { bar: root.bar }
+    }
+
+    Component {
+        id: homeComponent
+        Home { bar: root.bar }
     }
 
     Component {

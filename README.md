@@ -1352,6 +1352,24 @@ Real hardware sends real timestamps and is unaffected.
 See [the idle documentation](https://github.com/asteroidzman/asteroidz/blob/main/docs/configuration/idle.md)
 for every setting.
 
+## Home Assistant
+
+`home` in a module list. The pill is the thermostat's indoor temperature. The
+popover has the setpoint with Warmer and Cooler steps, and a checked row per
+switch or light that toggles it. Scrolling on the pill also moves the
+setpoint.
+
+```kdl
+home-assistant {
+	url "http://localhost:8123"
+	token "<long-lived access token>"  // your profile, Security tab
+	entities "climate.downstairs,switch.lamp"
+}
+```
+
+It polls the REST API every 30 seconds. A service call answers with the states
+it changed, so the panel redraws from Home Assistant's answer, not a guess.
+
 ## Plugins
 
 `custom "<name>" { exec "..."; continuous true }` in the compositor's `bar {}`
