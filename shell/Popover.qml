@@ -154,8 +154,20 @@ PanelWindow {
     readonly property int panelWidth:
         (panelLoader.item
             ? panelLoader.item.implicitWidth
-            : Math.max(Cfg.popoverWidth, content.implicitWidth))
+            : Math.max(Cfg.popoverWidth, Math.min(Cfg.em(40), rowsWidth)))
         + 2 * Cfg.popoverPadding
+    // The widest row's own need. Not content.implicitWidth: every row is as
+    // wide as the column, so the column's implicit width was only ever the
+    // minimum, and anything longer than that was elided.
+    readonly property real rowsWidth: {
+        let w = 0;
+        for (let i = 0; i < rowRepeater.count; i++) {
+            const it = rowRepeater.itemAt(i);
+            if (it)
+                w = Math.max(w, it.need);
+        }
+        return w;
+    }
     readonly property int panelHeight:
         Math.min(maxPanelHeight, (panelLoader.item
                                   ? panelLoader.item.implicitHeight
@@ -260,6 +272,7 @@ PanelWindow {
         spacing: Cfg.popoverSpacing
 
         Repeater {
+            id: rowRepeater
             model: root.rows
 
             delegate: Item {
@@ -268,6 +281,10 @@ PanelWindow {
                 required property int index
 
                 width: content.width
+                // The label's 32 matches the room it leaves itself below.
+                readonly property real need: modelData.separator ? 0
+                    : label.implicitWidth + 32 + value.implicitWidth
+                      + (rowIcon.visible ? rowIcon.width + 8 : 0)
                 height: modelData.separator ? Math.max(1, Cfg.popoverSpacing * 2)
                                             : Cfg.popoverRowHeight
 
@@ -300,6 +317,7 @@ PanelWindow {
                     spacing: 8
 
                     Icon {
+                        id: rowIcon
                         name: row.modelData.icon || ""
                         size: Cfg.popoverRowHeight - 12
                         visible: name !== ""
@@ -320,6 +338,7 @@ PanelWindow {
                     // "can't input time, start date" while Name, whose label
                     // is short, was fine.
                     Text {
+                        id: label
                         anchors.verticalCenter: parent.verticalCenter
                         // `|| ""` on the label, not a bare read: a row is a
                         // plain object built by whichever module opened the
