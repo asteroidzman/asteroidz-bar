@@ -76,6 +76,59 @@ Pill {
         return "cloud";
     }
 
+    // The worst weather wins the icon: a cloudy day under a night of
+    // flurries is a day to expect snow.
+    readonly property var severity: ["sunny", "pcloudy", "cloud", "fog", "rain",
+                                     "snow", "pour", "heavy-snow", "tstorm"]
+
+    // "Rain. High plus 2. POP 60%" -> condition, temperature, chance.
+    function ecPeriod(name, text) {
+        const t = /\b(?:High|Low|near)\s+(plus |minus )?(\d+|zero)/i.exec(text);
+        const pop = /POP (\d+)%/.exec(text);
+        const cond = text.split(". ")[0].replace(/\.$/, "");
+        return {
+            name: name,
+            night: /night/i.test(name),
+            cond: cond,
+            pop: pop ? parseInt(pop[1]) : 0,
+            temp: t ? (t[2] === "zero" ? 0 : (t[1] === "minus " ? -1 : 1) * parseInt(t[2]))
+                    : null,
+            icon: ecIcon(cond)
+        };
+    }
+
+    // Half-day periods into days: "Monday" and "Monday night" become one
+    // row with a high and a low. "Tonight" pairs with "Today"; the first and
+    // last periods may stand alone.
+    function ecDays(periods) {
+        const base = p => p.name === "Tonight" ? "Today" : p.name.replace(/ night$/, "");
+        const deg = v => v === null ? "–" : v + "°";
+        const days = [];
+        for (let i = 0; i < periods.length; i++) {
+            const a = periods[i];
+            const b = !a.night && i + 1 < periods.length && periods[i + 1].night
+                      && base(periods[i + 1]) === base(a) ? periods[++i] : null;
+            const day = a.night ? null : a;
+            const night = a.night ? a : b;
+            const both = [day, night].filter(p => p);
+            const said = p => p.cond + (p.pop ? " " + p.pop + "%" : "");
+            const icons = both.map(p => p.icon);
+            // Said once when both halves agree, with the higher chance.
+            const words = both.length === 2 && both[0].cond === both[1].cond
+                ? said({ cond: both[0].cond, pop: Math.max(both[0].pop, both[1].pop) })
+                : both.map((p, k) => k === 0 ? said(p)
+                                    : said(p).charAt(0).toLowerCase() + said(p).slice(1))
+                      .join(", then ");
+            days.push({
+                day: base(a) + (day ? "" : " night"),
+                text: (day ? deg(day.temp) + " / " : "") + deg(night ? night.temp : null)
+                      + "   " + words,
+                icon: icons.reduce((x, y) => severity.indexOf(y) > severity.indexOf(x) ? y : x)
+            });
+        }
+        return days;
+    }
+
     function art() {
         let name = conditionIcon || wmoIcons[code] || "cloud";
         // Only the clear and partly-cloudy glyphs have a night variant; rain
@@ -202,9 +255,7 @@ Pill {
                 } else if (term === "Weather Forecasts") {
                     const i = title.indexOf(": ");
                     if (i > 0)
-                        periods.push({ day: title.slice(0, i),
-                                       text: title.slice(i + 2),
-                                       icon: ecIcon(title.slice(i + 2)) });
+                        periods.push(ecPeriod(title.slice(0, i), title.slice(i + 2)));
                 }
             }
             root.alert = alertText;
@@ -212,7 +263,7 @@ Pill {
             // there means it is night now; the feed has no other clock.
             if (periods.length > 0)
                 root.isDay = !/night/i.test(periods[0].day);
-            root.forecast = periods;
+            root.forecast = ecDays(periods);
             if (feedTitle)
                 root.place = decode(feedTitle[1]).split(" - ")[0];
         }, true);
