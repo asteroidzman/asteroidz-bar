@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- A three-bladed fan: the Home Assistant pill while only the thermostat's
+     fan runs. Filled paths, no strokes, as clipboard.svg explains. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <path fill="#ffffff"
+        d="M12 10.2C10.6 7.6 10.4 4.6 12.2 2.9c1.9-1.7 5 .1 4.4 2.8-.4 1.9-2.2 3.2-3.4 5.1z"/>
+  <path fill="#ffffff" transform="rotate(120 12 12)"
+        d="M12 10.2C10.6 7.6 10.4 4.6 12.2 2.9c1.9-1.7 5 .1 4.4 2.8-.4 1.9-2.2 3.2-3.4 5.1z"/>
+  <path fill="#ffffff" transform="rotate(240 12 12)"
+        d="M12 10.2C10.6 7.6 10.4 4.6 12.2 2.9c1.9-1.7 5 .1 4.4 2.8-.4 1.9-2.2 3.2-3.4 5.1z"/>
+  <path fill="#ffffff" d="M12 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>
+</svg>

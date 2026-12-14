@@ -38,8 +38,13 @@ Pill {
         return null;
     }
 
-    icons: ["asteroidz-bar/home.svg"]
-    iconTint: Cfg.fg
+    // What the thermostat is DOING, not what it is set to: orange while it
+    // heats, blue while it cools, a fan while only the fan runs.
+    readonly property string action: climate ? climate.attributes.hvac_action || "" : ""
+    icons: [action === "fan" ? "asteroidz-bar/fan.svg" : "asteroidz-bar/home.svg"]
+    iconTint: action === "heating" || action === "preheating" ? "#ff9f43"
+            : action === "cooling" ? "#4ea8ff"
+            : Cfg.fg
     text: climate && climate.attributes.current_temperature !== undefined
           && climate.attributes.current_temperature !== null
         ? Math.round(climate.attributes.current_temperature) + "°" : "--°"
