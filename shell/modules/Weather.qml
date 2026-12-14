@@ -102,6 +102,17 @@ Pill {
     // last periods may stand alone.
     function ecDays(periods) {
         const base = p => p.name === "Tonight" ? "Today" : p.name.replace(/ night$/, "");
+        // The feed only changes when a forecast is issued, so past midnight
+        // its first period is still named for yesterday: "Sunday night" read
+        // on Monday at 3 AM is the night being lived through, and "Tonight"
+        // already means the coming one.
+        const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
+                       "Friday", "Saturday"];
+        const now = new Date().getDay();
+        const label = (b, night) => b === names[(now + 6) % 7] ? "Overnight"
+                                  : b === names[now] || b === "Today"
+                                    ? (night ? "Tonight" : "Today")
+                                  : b + (night ? " night" : "");
         const deg = v => v === null ? "–" : v + "°";
         const days = [];
         for (let i = 0; i < periods.length; i++) {
@@ -120,7 +131,7 @@ Pill {
                                     : said(p).charAt(0).toLowerCase() + said(p).slice(1))
                       .join(", then ");
             days.push({
-                day: base(a) + (day ? "" : " night"),
+                day: label(base(a), !day),
                 text: (day ? deg(day.temp) + " / " : "") + deg(night ? night.temp : null)
                       + "   " + words,
                 icon: icons.reduce((x, y) => severity.indexOf(y) > severity.indexOf(x) ? y : x)
