@@ -138,8 +138,8 @@ Pill {
                            : range ? a.target_temp_low + "° – " + a.target_temp_high + "°"
                            : "";
                 const action = a.hvac_action || s.state;
-                out.push({ text: name(s) + "   " + a.current_temperature + "°   "
-                                 + action + (target ? " to " + target : ""),
+                out.push({ text: name(s) + "   " + a.current_temperature + "°"
+                                 + (target ? "  ·  set " + target : "") + "  ·  " + action,
                            enabled: false, info: true });
                 if (single || range) {
                     out.push({ text: "Warmer", act: () => root.setpoint(s, 1) });
