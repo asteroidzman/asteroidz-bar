@@ -1393,6 +1393,11 @@ without waiting on the network; the lookup still runs and overwrites it, since
 the one thing worse than not knowing where you are is being certain of
 somewhere you left.
 
+The weather pill can skip open-meteo entirely: with
+`bar { weather-feed "https://weather.gc.ca/rss/weather/<lat>_<lon>_e.xml" }` it
+reads Environment Canada's feed — current conditions, the half-day forecast
+periods in the forecaster's own words, and any watch or warning in the popover.
+
 Nothing here triggers a lookup on a wallpaper's account — the wallpaper uses the
 location only if something already asked for it.
 

@@ -3,6 +3,7 @@
 // open-meteo, the same source and the same WMO-to-artwork mapping the waybar
 // plugin used, so the pill is indistinguishable from the one it replaces. No
 // API key, no account, and it answers in a single request.
+// `weather-feed` swaps it for an Environment Canada feed; see refreshFeed().
 //
 // XMLHttpRequest rather than a curl subprocess: this is a client now, so a
 // slow DNS lookup costs only this pill's next refresh instead of a frame.
@@ -24,8 +25,14 @@ Pill {
     // Where the reading is from, for the popover: a temperature with no place
     // attached is only half an answer, and the IP fallback can be wrong.
     property string place: ""
-    // [{ day, code, hi, lo }] -- today first.
+    // [{ day, text, icon }] -- today first.
     property var forecast: []
+    // Set from an Environment Canada feed, which describes the weather in
+    // words rather than WMO codes; they take precedence over `code` when set.
+    property string condition: ""
+    property string conditionIcon: ""
+    // An active watch or warning, from the same feed.
+    property string alert: ""
 
     readonly property var wmoIcons: ({
         0: "sunny", 1: "sunny", 2: "pcloudy", 3: "cloud",
@@ -53,8 +60,24 @@ Pill {
         95: "Thunderstorm", 96: "Thunderstorm, hail", 99: "Thunderstorm, hail"
     })
 
+    // Environment Canada's wording onto the same artwork. Order matters:
+    // "rain showers or flurries" is snow by the time it reaches the ground
+    // here more often than not, and "partly cloudy" is not "cloudy".
+    function ecIcon(s) {
+        s = s.toLowerCase();
+        if (/thunder/.test(s)) return "tstorm";
+        if (/heavy snow|blowing snow|blizzard/.test(s)) return "heavy-snow";
+        if (/snow|flurr|ice pellet/.test(s)) return "snow";
+        if (/heavy rain|freezing rain/.test(s)) return "pour";
+        if (/rain|drizzle|shower/.test(s)) return "rain";
+        if (/fog|mist|haze/.test(s)) return "fog";
+        if (/partly|mainly sunny|mainly clear|a few clouds|mix of sun/.test(s)) return "pcloudy";
+        if (/sunny|clear/.test(s)) return "sunny";
+        return "cloud";
+    }
+
     function art() {
-        let name = wmoIcons[code] || "cloud";
+        let name = conditionIcon || wmoIcons[code] || "cloud";
         // Only the clear and partly-cloudy glyphs have a night variant; rain
         // at night is still rain.
         if (!isDay && (name === "sunny" || name === "pcloudy"))
@@ -88,18 +111,19 @@ Pill {
         }
 
         const rows = [
-            { text: (wmoText[code] || "Unknown") + "  ·  " + tempC + "°C",
+            { text: (condition || wmoText[code] || "Unknown") + "  ·  " + tempC + "°C",
               icon: art(), enabled: false }
         ];
+        if (alert !== "")
+            rows.push({ text: alert, enabled: false });
         if (place !== "")
             rows.push({ text: place, enabled: false });
         if (forecast.length > 0) {
             rows.push({ separator: true });
             for (const d of forecast) {
                 rows.push({
-                    text: d.day + "   " + d.hi + "°  /  " + d.lo + "°   "
-                          + (wmoText[d.code] || ""),
-                    icon: "asteroidz-bar/weather/" + (wmoIcons[d.code] || "cloud") + ".svg",
+                    text: d.day + "   " + d.text,
+                    icon: "asteroidz-bar/weather/" + d.icon + ".svg",
                     enabled: false
                 });
             }
@@ -107,13 +131,13 @@ Pill {
         bar.showMenu(root, rows);
     }
 
-    function fetch(url, ok) {
+    function fetch(url, ok, raw) {
         const xhr = new XMLHttpRequest();
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== XMLHttpRequest.DONE || xhr.status !== 200)
                 return;
             try {
-                ok(JSON.parse(xhr.responseText));
+                ok(raw ? xhr.responseText : JSON.parse(xhr.responseText));
             } catch (e) {
                 // A bad body is a bad body; the next tick tries again.
             }
@@ -131,12 +155,74 @@ Pill {
         function onChanged() {
             root.lat = Location.lat;
             root.lon = Location.lon;
+            if (Cfg.weatherFeed !== "")
+                return;
             root.place = Location.place;
             root.refresh();
         }
     }
 
+    Connections {
+        target: Cfg
+        function onWeatherFeedChanged() {
+            root.condition = "";
+            root.conditionIcon = "";
+            root.alert = "";
+            root.place = Location.place;
+            root.refresh();
+        }
+    }
+
+    // An Atom feed of <entry>s: one "Current Conditions: Rain, 6.7°C", one
+    // watches-and-warnings, then a title per half-day period ("Monday night:
+    // Rain. Low plus 1."). Regexes rather than an XML parser: QML has none
+    // worth the name, and every field wanted is in a title.
+    function refreshFeed() {
+        fetch(Cfg.weatherFeed, xml => {
+            const decode = t => t.replace(/&deg;/g, "°").replace(/&amp;/g, "&");
+            const feedTitle = /<title>([^<]*)<\/title>/.exec(xml);
+            const periods = [];
+            let alertText = "";
+            const entries = /<entry>([\s\S]*?)<\/entry>/g;
+            let m;
+            while ((m = entries.exec(xml)) !== null) {
+                const title = decode((/<title>([^<]*)<\/title>/.exec(m[1]) || ["", ""])[1]);
+                const term = (/<category term="([^"]*)"/.exec(m[1]) || ["", ""])[1];
+                if (term === "Current Conditions") {
+                    const c = /^Current Conditions:\s*(?:(.*),\s*)?(-?[\d.]+)°C/.exec(title);
+                    if (!c)
+                        continue;
+                    root.tempC = Math.round(parseFloat(c[2]));
+                    root.condition = c[1] || "";
+                    root.conditionIcon = ecIcon(root.condition);
+                    root.valid = true;
+                } else if (term === "Warnings and Watches") {
+                    if (!/^No watches or warnings/.test(title))
+                        alertText = title;
+                } else if (term === "Weather Forecasts") {
+                    const i = title.indexOf(": ");
+                    if (i > 0)
+                        periods.push({ day: title.slice(0, i),
+                                       text: title.slice(i + 2),
+                                       icon: ecIcon(title.slice(i + 2)) });
+                }
+            }
+            root.alert = alertText;
+            // The first period is the one being lived through, so a night
+            // there means it is night now; the feed has no other clock.
+            if (periods.length > 0)
+                root.isDay = !/night/i.test(periods[0].day);
+            root.forecast = periods;
+            if (feedTitle)
+                root.place = decode(feedTitle[1]).split(" - ")[0];
+        }, true);
+    }
+
     function refresh() {
+        if (Cfg.weatherFeed !== "") {
+            refreshFeed();
+            return;
+        }
         if (lat === 0 && lon === 0)
             return;
         // The daily block rides along on the request that was already being
@@ -163,9 +249,10 @@ Pill {
                       days.push({
                           day: i === 0 ? "Today"
                              : Qt.formatDate(new Date(d.time[i]), "ddd"),
-                          code: d.weather_code[i],
-                          hi: Math.round(d.temperature_2m_max[i]),
-                          lo: Math.round(d.temperature_2m_min[i])
+                          text: Math.round(d.temperature_2m_max[i]) + "°  /  "
+                                + Math.round(d.temperature_2m_min[i]) + "°   "
+                                + (wmoText[d.weather_code[i]] || ""),
+                          icon: wmoIcons[d.weather_code[i]] || "cloud"
                       });
                   }
                   root.forecast = days;
@@ -177,7 +264,9 @@ Pill {
     // so take what it holds rather than waiting for a signal that has been and
     // gone.
     Component.onCompleted: {
-        if (Location.known) {
+        if (Cfg.weatherFeed !== "") {
+            root.refresh();
+        } else if (Location.known) {
             root.lat = Location.lat;
             root.lon = Location.lon;
             root.place = Location.place;

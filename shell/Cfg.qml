@@ -464,6 +464,9 @@ Singleton {
     readonly property color popoverColor: col(popover, "color",
                                               Qt.rgba(0.039, 0.039, 0.047, 0.95))
     readonly property string weatherLocation: str(bar, "weather-location", "")
+    // An Environment Canada Atom feed (weather.gc.ca/rss/weather/...). When
+    // set it replaces open-meteo: the national forecaster beats a model grid.
+    readonly property string weatherFeed: str(bar, "weather-feed", "")
 
     function modules(list) {
         return list.split(",").map(s => s.trim()).filter(s => s.length > 0);
