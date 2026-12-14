@@ -6,7 +6,7 @@
 //       entities "climate.downstairs,switch.lamp"
 //   }
 //
-// The pill is the first thermostat's indoor temperature. Its popover holds the
+// The pill is the first thermostat, drawn as one. Its popover holds the
 // thermostat's setpoint with a step either side, and a checked row per switch
 // or light. The panel stays open while you act, and redraws once Home
 // Assistant answers, so what is shown is the device's state, not a guess.
@@ -38,16 +38,72 @@ Pill {
         return null;
     }
 
-    // What the thermostat is DOING, not what it is set to: orange while it
-    // heats, blue while it cools, a fan while only the fan runs.
+    // Drawn as the thermostat itself rather than an icon beside a number: a
+    // steel ring around a round face, the SETPOINT large in the middle, and
+    // the face orange while it heats, blue while it cools -- what the Nest on
+    // the wall shows. While only the fan runs the face carries a fan instead.
     readonly property string action: climate ? climate.attributes.hvac_action || "" : ""
-    icons: [action === "fan" ? "asteroidz-bar/fan.svg" : "asteroidz-bar/home.svg"]
-    iconTint: action === "heating" || action === "preheating" ? "#ff9f43"
-            : action === "cooling" ? "#4ea8ff"
-            : Cfg.fg
-    text: climate && climate.attributes.current_temperature !== undefined
-          && climate.attributes.current_temperature !== null
-        ? Math.round(climate.attributes.current_temperature) + "°" : "--°"
+    readonly property var target: {
+        if (!climate)
+            return null;
+        const a = climate.attributes;
+        return a.temperature !== undefined && a.temperature !== null ? a.temperature
+             : a.target_temp_low !== undefined && a.target_temp_low !== null ? a.target_temp_low
+             : null;
+    }
+
+    leadingSpace: iconSize
+    paddingX: 0
+
+    Rectangle {
+        parent: root.leadingSlot
+        anchors.fill: parent
+        radius: width / 2
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#e6e6e6" }
+            GradientStop { position: 1; color: "#7c7c7c" }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Math.max(2, Math.round(parent.width * 0.09))
+            radius: width / 2
+            color: root.action === "heating" || root.action === "preheating" ? "#f26b1d"
+                 : root.action === "cooling" ? "#2f7df6"
+                 : "#101010"
+
+            Icon {
+                visible: root.action === "fan"
+                anchors.centerIn: parent
+                name: "asteroidz-bar/fan.svg"
+                size: Math.round(parent.width * 0.6)
+                tint: "#ffffff"
+            }
+
+            Row {
+                visible: root.action !== "fan"
+                anchors.centerIn: parent
+                Text {
+                    text: !root.climate ? "--"
+                        : root.target === null ? "off"
+                        : Math.floor(root.target)
+                    color: "#ffffff"
+                    font.family: Cfg.fontFamily
+                    font.pixelSize: Math.round(root.iconSize * (root.target === null ? 0.32 : 0.5))
+                    font.weight: Font.Light
+                }
+                // A half degree is a small raised 5, the way the Nest writes it.
+                Text {
+                    visible: root.target !== null && root.target % 1 !== 0
+                    text: "5"
+                    color: "#ffffff"
+                    font.family: Cfg.fontFamily
+                    font.pixelSize: Math.round(root.iconSize * 0.24)
+                    font.weight: Font.Light
+                }
+            }
+        }
+    }
 
     function name(s) {
         return s.attributes.friendly_name || s.entity_id;

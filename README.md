@@ -1354,10 +1354,11 @@ for every setting.
 
 ## Home Assistant
 
-`home` in a module list. The pill is the thermostat's indoor temperature. The
-popover has the setpoint with Warmer and Cooler steps, and a checked row per
-switch or light that toggles it. Scrolling on the pill also moves the
-setpoint.
+`home` in a module list. The pill is drawn as the thermostat: a ring around a
+face showing the setpoint, orange while heating, blue while cooling, a fan
+while only the fan runs. Clicking it opens a menu with the room temperature,
+Warmer and Cooler steps, and a checked row per switch or light that toggles
+it. Scrolling on the pill also moves the setpoint.
 
 ```kdl
 home-assistant {
