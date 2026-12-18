@@ -51,3 +51,4 @@ singleton AgentsService 1.0 AgentsService.qml
 WhatsAppPanel 1.0 WhatsAppPanel.qml
 singleton WhatsAppService 1.0 WhatsAppService.qml
 singleton HomeAssistant 1.0 HomeAssistant.qml
+singleton WeatherService 1.0 WeatherService.qml

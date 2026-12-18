@@ -81,6 +81,7 @@ install_data(
 		'shell/Field.qml',
 		'shell/WhatsAppService.qml',
 		'shell/HomeAssistant.qml',
+		'shell/WeatherService.qml',
 		'shell/WhatsAppPanel.qml',
 	],
 	install_dir: qmldir,
