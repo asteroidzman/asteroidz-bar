@@ -80,6 +80,7 @@ install_data(
 		'shell/Slider.qml',
 		'shell/Field.qml',
 		'shell/WhatsAppService.qml',
+		'shell/HomeAssistant.qml',
 		'shell/WhatsAppPanel.qml',
 	],
 	install_dir: qmldir,
