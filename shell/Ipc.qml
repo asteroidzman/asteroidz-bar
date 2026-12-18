@@ -55,10 +55,34 @@ Singleton {
         const target = path || socketPath;
         if (target === "")
             return null;
+        return open(target, sock => sock.write(command + "\n"), line => {
+            if (line.length === 0)
+                return;
+            try {
+                onJson(JSON.parse(line));
+            } catch (e) {
+                // A malformed line is the compositor's problem, not a reason
+                // to tear down a subscription that will very likely deliver a
+                // good line next time.
+                console.warn("asteroidz-bar: bad IPC line:", line);
+            }
+        });
+    }
+
+    // The connection under watch(), for a socket that is not JSON at all.
+    //
+    // `onUp(sock)` runs on every (re)connect with the live Socket, to write
+    // whatever opens the conversation; `onLine(line)` gets each line read;
+    // `onDown()`, if given, runs when an established connection drops. The
+    // returned object's `sock` is the live Socket and `connected` says whether
+    // it is up. MpdService is the other user: MPD's protocol is plain lines,
+    // and it needs the same reconnection for the same reasons.
+    function open(path, onUp, onLine, onDown) {
         return watchComponent.createObject(root, {
-            command: command,
-            handler: onJson,
-            path: target
+            path: path,
+            upHandler: onUp,
+            lineHandler: onLine,
+            downHandler: onDown || null
         });
     }
 
@@ -88,14 +112,16 @@ Singleton {
 
         QtObject {
             id: ctl
-            required property string command
-            required property var handler
             required property string path
+            required property var upHandler
+            required property var lineHandler
+            required property var downHandler
 
             // Failed attempts in a row, for the backoff. Reset on success so
             // the next outage starts from the short interval again.
             property int failures: 0
             property var sock: null
+            readonly property bool connected: sock !== null && sock.connected
 
             property Timer retry: Timer {
                 // Capped exponential backoff: a compositor restart is over in
@@ -137,6 +163,7 @@ Singleton {
         id: watchSocketComponent
 
         Socket {
+            id: watchSock
             required property var ctl
 
             path: ctl.path
@@ -146,8 +173,14 @@ Singleton {
                 if (connected) {
                     ctl.failures = 0;
                     ctl.retry.stop();
-                    write(ctl.command + "\n");
+                    // Set here as well as by dial(): a socket that connects
+                    // during createObject does so before dial() has it, and
+                    // onUp may want to write through `sock` straight away.
+                    ctl.sock = watchSock;
+                    ctl.upHandler(watchSock);
                 } else {
+                    if (ctl.downHandler)
+                        ctl.downHandler();
                     // The connection dropped. quickshell dials once, right
                     // now; if that lands, the branch above runs again and
                     // stops the timer. If it does not, onError fires and the
@@ -163,18 +196,7 @@ Singleton {
             onError: ctl.scheduleRetry()
 
             parser: SplitParser {
-                onRead: line => {
-                    if (line.length === 0)
-                        return;
-                    try {
-                        ctl.handler(JSON.parse(line));
-                    } catch (e) {
-                        // A malformed line is the compositor's problem, not a
-                        // reason to tear down a subscription that will very
-                        // likely deliver a good line next time.
-                        console.warn("asteroidz-bar: bad IPC line:", line);
-                    }
-                }
+                onRead: line => ctl.lineHandler(String(line))
             }
         }
     }

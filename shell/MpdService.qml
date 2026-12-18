@@ -19,7 +19,6 @@ pragma Singleton
 // here.
 
 import Quickshell
-import Quickshell.Io
 import QtQuick
 import "."
 
@@ -42,26 +41,41 @@ Singleton {
     // something changes -- so the connection that waits on it cannot also
     // carry commands. One socket listens, one asks.
     //
-    // Rebuilt through Loaders because a Socket that fails to connect stays
-    // failed: the object is terminal, so retrying means a NEW one rather than
-    // setting `connected` again. MPD restarting is an ordinary event -- it is
-    // a user service like any other -- and a shell that needed restarting to
-    // notice would be worse than one that never connected at all.
-    property int generation: 0
+    // Each is one of Ipc's reconnecting connections rather than a Socket of
+    // its own: a Socket whose connect attempt FAILED is inert for the life of
+    // the object, so a retry has to be a fresh one, and Ipc.qml already does
+    // that with a backoff. MPD restarting is an ordinary event -- it is a user
+    // service like any other. These used to be rebuilt here, through Loaders on
+    // a fixed 4 s timer that only a DROPPED connection started; a retry made
+    // while MPD was still down failed where nothing was listening (onError),
+    // and MPD stayed gone until the shell was restarted.
+    property var cmd: null
+    property var idle: null
 
-    // The live command socket, assigned by the object itself rather than read
-    // off the Loader.
-    //
-    // `cmdLoader.item` is not set yet while the Socket is emitting its own
-    // connectionStateChanged -- the Loader assigns it once construction
-    // finishes -- so a pump() that went through the Loader found null at
-    // exactly the moment there was something to send, dropped the queue on the
-    // floor, and had nothing to retrigger it. The bar showed MPD as connected
-    // and every field empty.
-    property var cmdSock: null
+    readonly property bool connected: cmd !== null && cmd.connected
 
-    readonly property bool connected:
-        cmdSock !== null && cmdSock.connected
+    function dial() {
+        if (cmd)
+            cmd.destroy();
+        if (idle)
+            idle.destroy();
+        cmd = idle = null;
+        if (socketPath === "")
+            return;
+        cmd = Ipc.open(socketPath, sock => {
+            root.refreshAll();
+            root.pump();
+        }, line => root.commandLine(line), () => {
+            // Whatever was in flight will never be answered.
+            root.inflight = null;
+            root.lines = [];
+        });
+        idle = Ipc.open(socketPath, sock => sock.write(root.idleSubsystems + "\n"),
+                        line => root.idleLine(line));
+    }
+
+    onSocketPathChanged: Qt.callLater(dial)
+    Component.onCompleted: Qt.callLater(dial)
 
     // Only the connection waiting in `idle` is exempt from MPD's inactivity
     // timeout (60 seconds by default). Keep the command connection alive too,
@@ -73,39 +87,6 @@ Singleton {
         onTriggered: {
             if (root.inflight === null && root.pending.length === 0)
                 root.send("ping");
-        }
-    }
-
-    function reconnect() {
-        root.generation++;
-    }
-
-    Timer {
-        id: retry
-        interval: 4000
-        repeat: false
-        onTriggered: root.reconnect()
-    }
-
-    Loader {
-        id: cmdLoader
-        active: true
-        sourceComponent: cmdComponent
-        property int gen: root.generation
-        onGenChanged: {
-            active = false;
-            active = true;
-        }
-    }
-
-    Loader {
-        id: idleLoader
-        active: true
-        sourceComponent: idleComponent
-        property int gen: root.generation
-        onGenChanged: {
-            active = false;
-            active = true;
         }
     }
 
@@ -126,11 +107,11 @@ Singleton {
     function pump() {
         if (root.inflight !== null || root.pending.length === 0)
             return;
-        if (!root.cmdSock || !root.cmdSock.connected)
+        if (!root.connected)
             return;
         root.inflight = root.pending.shift();
         root.lines = [];
-        root.cmdSock.write(root.inflight.cmd + "\n");
+        root.cmd.sock.write(root.inflight.cmd + "\n");
     }
 
     function finish(ok, message) {
@@ -143,50 +124,20 @@ Singleton {
         root.pump();
     }
 
-    Component {
-        id: cmdComponent
-        Socket {
-            id: cmdSocket
-            path: root.socketPath
-            connected: true
-            Component.onCompleted: root.cmdSock = cmdSocket
-            onConnectionStateChanged: {
-                if (connected) {
-                    // Assigned here as well as on completion: which of the two
-                    // happens first depends on whether the socket connects
-                    // synchronously, and the queue must not depend on the
-                    // answer.
-                    root.cmdSock = cmdSocket;
-                    root.refreshAll();
-                    root.pump();
-                } else {
-                    // Whatever was in flight will never be answered.
-                    root.inflight = null;
-                    root.lines = [];
-                    retry.restart();
-                }
-            }
-            parser: SplitParser {
-                splitMarker: "\n"
-                onRead: line => {
-                    const l = String(line);
-                    // The greeting, once per connection. Not a response to
-                    // anything, so it must not complete a command that has
-                    // not been sent yet.
-                    if (l.startsWith("OK MPD "))
-                        return;
-                    if (l === "OK") {
-                        root.finish(true, "");
-                        return;
-                    }
-                    if (l.startsWith("ACK ")) {
-                        root.finish(false, l);
-                        return;
-                    }
-                    root.lines.push(l);
-                }
-            }
+    function commandLine(l) {
+        // The greeting, once per connection. Not a response to anything, so
+        // it must not complete a command that has not been sent yet.
+        if (l.startsWith("OK MPD "))
+            return;
+        if (l === "OK") {
+            root.finish(true, "");
+            return;
         }
+        if (l.startsWith("ACK ")) {
+            root.finish(false, l);
+            return;
+        }
+        root.lines.push(l);
     }
 
     // ── the idle connection ─────────────────────────────────────────────────
@@ -197,40 +148,21 @@ Singleton {
     readonly property string idleSubsystems:
         "idle player mixer options playlist database stored_playlist output"
 
-    Component {
-        id: idleComponent
-        Socket {
-            id: idleSock
-            path: root.socketPath
-            connected: true
-            onConnectionStateChanged: {
-                if (connected)
-                    write(root.idleSubsystems + "\n");
-                else
-                    retry.restart();
-            }
-            parser: SplitParser {
-                splitMarker: "\n"
-                onRead: line => {
-                    const l = String(line);
-                    if (l.startsWith("OK MPD "))
-                        return;
-                    if (l.startsWith("changed: ")) {
-                        root.changedSubsystems.push(l.slice(9));
-                        return;
-                    }
-                    if (l === "OK" || l.startsWith("ACK ")) {
-                        // Ask again FIRST: between the answer and the next
-                        // `idle` this connection is deaf, and a refresh that
-                        // ran in between would widen that window by however
-                        // long MPD took to answer it.
-                        const what = root.changedSubsystems;
-                        root.changedSubsystems = [];
-                        idleSock.write(root.idleSubsystems + "\n");
-                        root.onChanged(what);
-                    }
-                }
-            }
+    function idleLine(l) {
+        if (l.startsWith("OK MPD "))
+            return;
+        if (l.startsWith("changed: ")) {
+            root.changedSubsystems.push(l.slice(9));
+            return;
+        }
+        if (l === "OK" || l.startsWith("ACK ")) {
+            // Ask again FIRST: between the answer and the next `idle` this
+            // connection is deaf, and a refresh that ran in between would
+            // widen that window by however long MPD took to answer it.
+            const what = root.changedSubsystems;
+            root.changedSubsystems = [];
+            root.idle.sock.write(root.idleSubsystems + "\n");
+            root.onChanged(what);
         }
     }
 

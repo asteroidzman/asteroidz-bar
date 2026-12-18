@@ -49,7 +49,7 @@ Singleton {
     // `online`, which is whether the service itself has a working Matrix
     // session: it can be running and still be logging in, or offline.
     readonly property bool running:
-        watcher !== null && watcher.sock !== null && watcher.sock.connected
+        watcher !== null && watcher.connected
 
     property bool online: false
     property string userId: ""
