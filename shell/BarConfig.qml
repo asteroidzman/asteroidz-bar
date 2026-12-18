@@ -102,18 +102,31 @@ Singleton {
 
     // ── the modules the bar can draw ────────────────────────────────────────
     //
-    // This list must match the `case` labels in modules/ModuleLoader.qml, which
+    // Every built-in name, and how it is laid out:
+    //   chip   a filled tile whose own background is the edge you see (tags,
+    //          layout) -- the wider tag padding, no ink inset
+    //   icon   artwork with no label, laid out as one run with an exact gap
+    //   pill   everything else
+    //
+    // One table, because the names used to be three hand-kept lists, here and
+    // in Cfg, and they drifted: the icon-only list named two modules that no
+    // longer existed, and `mpd` was never offered on the settings page.
+    //
+    // The names must match the `case` labels in modules/ModuleLoader.qml, which
     // is the one place that decides what a name resolves to. A name here that is
     // not there resolves to null: the settings page offers it, the user adds it,
     // and nothing appears -- with no error, because "no component" is how an
     // intentionally hidden module looks too. `spectrum` was exactly that for as
     // long as this list existed; it is a child of the media pill, not a module.
     // contrib/settings-test.sh compares the two and fails on any drift.
-    readonly property var builtins: [
-        "tags", "layout", "title", "clock", "battery", "network", "volume",
-        "media", "idle", "notify", "weather", "tray", "power",
-        "cpu", "memory", "clipboard", "agents", "whatsapp", "home"
-    ]
+    readonly property var kinds: ({
+        tags: "chip", layout: "chip", title: "pill", clock: "pill",
+        battery: "pill", network: "icon", volume: "pill", media: "pill",
+        idle: "icon", notify: "icon", weather: "pill", tray: "icon",
+        power: "pill", cpu: "icon", memory: "icon", clipboard: "pill",
+        mpd: "pill", agents: "pill", whatsapp: "pill", home: "pill"
+    })
+    readonly property var builtins: Object.keys(kinds)
 
     readonly property var available: {
         const out = builtins.slice();

@@ -1602,7 +1602,7 @@ fi
 
 # ── the offered module names agree with what can be drawn ───────────────────
 #
-# BarConfig.builtins is what the page OFFERS; ModuleLoader's switch is what a
+# BarConfig.kinds is what the page OFFERS; ModuleLoader's switch is what a
 # name actually resolves to. Two hand-written lists that have to say the same
 # thing, and when they disagree it fails in the worst direction: the page offers
 # a name, the user adds it, the loader returns null, and nothing appears --
@@ -1613,8 +1613,8 @@ fi
 # Compared as text, because the alternative is placing all fifteen on a bar and
 # counting pills -- and half of them legitimately draw nothing on a headless
 # machine with no battery, no player and no tray.
-OFFERED="$(sed -n '/readonly property var builtins:/,/\]/p' "$HERE/shell/BarConfig.qml" \
-	| grep -oE '"[a-z/]+"' | tr -d '"' | sort -u)"
+OFFERED="$(sed -n '/readonly property var kinds:/,/})/p' "$HERE/shell/BarConfig.qml" \
+	| grep -oE '[a-z]+: "' | cut -d: -f1 | sort -u)"
 RESOLVES="$(grep -oE 'case "[a-z/]+":' "$HERE/shell/modules/ModuleLoader.qml" \
 	| grep -oE '"[a-z/]+"' | tr -d '"' | sort -u)"
 UNRESOLVED="$(comm -23 <(echo "$OFFERED") <(echo "$RESOLVES") | tr '\n' ' ')"

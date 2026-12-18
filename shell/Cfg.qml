@@ -477,7 +477,7 @@ Singleton {
     // inset. Getting this wrong is worth 32px per pill -- the layout indicator
     // was a bare 36px square instead of a 68px chip.
     function isChip(module) {
-        return module === "tags" || module === "layout";
+        return BarConfig.kinds[module] === "chip";
     }
 
     // Artwork with no label. These are laid out as one run with an exact gap
@@ -489,8 +489,7 @@ Singleton {
         // it HAS a label is a runtime answer -- so plugins are treated as
         // labelled here and pay one pill-padding of gap. Guessing the other
         // way would jam a labelled plugin against its neighbour.
-        return ["cpu", "memory", "network", "idle", "notify", "tray", "vpn",
-                "display"].indexOf(module) >= 0;
+        return BarConfig.kinds[module] === "icon";
     }
 
     function pillPaddingFor(module) {
