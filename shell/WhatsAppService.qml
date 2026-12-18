@@ -272,24 +272,17 @@ Singleton {
 
     // ── the keybind ─────────────────────────────────────────────────────────
     //
-    // `qs ipc call whatsapp toggle`, the same shape as `notify toggle` and
-    // resolved the same way: the service picks the focused bar's monitor once,
-    // and every pill compares against it, so exactly one of them opens.
+    // `qs ipc call whatsapp toggle`, the same shape as `notify toggle`; see
+    // Popovers.
     //
     // It exists only while the pill does -- the pill is what constructs this
     // singleton -- which is right: with no pill there is nothing to open the
     // panel under.
-    signal toggleRequested(string monitor)
-
     IpcHandler {
         target: "whatsapp"
 
         function toggle(): string {
-            const mon = NotificationService.focusedBarMonitor();
-            if (mon === "")
-                return "no screens";
-            root.toggleRequested(mon);
-            return mon;
+            return Popovers.toggle("whatsapp");
         }
     }
 }

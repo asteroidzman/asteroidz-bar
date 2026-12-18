@@ -44,9 +44,9 @@ Pill {
 
     // The keybind's end of `ipc call whatsapp toggle` -- see the service.
     Connections {
-        target: WhatsAppService
-        function onToggleRequested(monitor) {
-            if (root.bar && root.bar.screenName === monitor)
+        target: Popovers
+        function onToggleRequested(kind, monitor) {
+            if (kind === "whatsapp" && root.bar && root.bar.screenName === monitor)
                 root.bar.showPanel(root, panel);
         }
     }

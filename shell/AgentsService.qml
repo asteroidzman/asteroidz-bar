@@ -447,10 +447,6 @@ Singleton {
 
     // ── the keybind and the hook ────────────────────────────────────────────
 
-    // Every bar hears this; exactly one acts on it. See ClipboardService for
-    // why the handler is here and not in the pill.
-    signal toggleRequested(string monitor)
-
     IpcHandler {
         target: "agents"
 
@@ -501,13 +497,7 @@ Singleton {
         }
 
         function toggle(): string {
-            const mon = Compositor.focusedMonitor
-                || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name
-                                                  : "");
-            if (mon === "")
-                return "no screens";
-            root.toggleRequested(mon);
-            return mon;
+            return Popovers.toggle("agents");
         }
     }
 }

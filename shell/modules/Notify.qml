@@ -53,9 +53,9 @@ Pill {
     // decided which monitor should answer, so this is a comparison rather than
     // a second opinion -- every bar sees the signal and exactly one acts on it.
     Connections {
-        target: NotificationService
-        function onToggleRequested(monitor) {
-            if (bar.screenName === monitor)
+        target: Popovers
+        function onToggleRequested(kind, monitor) {
+            if (kind === "notify" && bar.screenName === monitor)
                 bar.showPanel(root, centre);
         }
     }

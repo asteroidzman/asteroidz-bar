@@ -36,9 +36,9 @@ Pill {
     }
 
     Connections {
-        target: AgentsService
-        function onToggleRequested(monitor) {
-            if (root.bar && root.bar.screenName === monitor)
+        target: Popovers
+        function onToggleRequested(kind, monitor) {
+            if (kind === "agents" && root.bar && root.bar.screenName === monitor)
                 root.bar.showPanel(root, panel);
         }
     }

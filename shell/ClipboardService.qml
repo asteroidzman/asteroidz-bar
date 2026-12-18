@@ -27,39 +27,12 @@ import "."
 Singleton {
     id: root
 
-    // Every bar hears this; exactly one acts on it. The comparison happens in
-    // the module, against its own screen.
-    signal toggleRequested(string monitor)
-
-    // Which bar should answer. A key press does not know which screen you are
-    // looking at and the compositor cannot pass it -- the bind spawns a command
-    // line, and that process has no notion of focus by the time it runs. The
-    // shell has it already, so the resolution happens here.
-    //
-    // Resolved once, centrally, rather than in each pill: with every bar
-    // comparing against Compositor.focusedMonitor itself, a moment when focus
-    // is unknown opens the panel on every monitor at once.
-    function focusedBarMonitor() {
-        if (Compositor.focusedMonitor !== "")
-            return Compositor.focusedMonitor;
-        // Before the first focus event -- at startup, or on a compositor that
-        // never sent one. Somewhere is better than nowhere.
-        const screens = Quickshell.screens;
-        return screens && screens.length > 0 ? screens[0].name : "";
-    }
-
     IpcHandler {
         target: "clipboard"
 
-        // Opens the panel, or closes it if this bar's popover is already up:
-        // Bar.showPanel is itself a toggle, so pressing the bind twice is
-        // open-then-close rather than open-then-open.
+        // Opens the panel on the focused screen, or closes it; see Popovers.
         function toggle(): string {
-            const mon = root.focusedBarMonitor();
-            if (mon === "")
-                return "no screens";
-            root.toggleRequested(mon);
-            return mon;
+            return Popovers.toggle("clipboard");
         }
 
         function pause(): string {

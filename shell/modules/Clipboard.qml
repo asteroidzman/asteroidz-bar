@@ -63,11 +63,13 @@ Pill {
 
     // One bar answers, not all of them. The handler lives in
     // ClipboardService, a singleton -- see the note there about what happens
-    // when it lives here instead and a second monitor appears.
+    // when it lives here instead and a second monitor appears. A singleton
+    // nothing refers to is never constructed, so the pill names it.
+    Component.onCompleted: void ClipboardService
     Connections {
-        target: ClipboardService
-        function onToggleRequested(monitor) {
-            if (bar.screenName === monitor)
+        target: Popovers
+        function onToggleRequested(kind, monitor) {
+            if (kind === "clipboard" && bar.screenName === monitor)
                 bar.showPanel(root, panel);
         }
     }
