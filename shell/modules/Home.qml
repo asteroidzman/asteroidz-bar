@@ -463,10 +463,6 @@ Pill {
     onClicked: button => {
         if (button !== Qt.LeftButton || !bar)
             return;
-        if (bar.menuBelongsTo(root)) {
-            bar.closeMenu();
-            return;
-        }
         bar.showPanel(root, panel);
         refresh();
     }

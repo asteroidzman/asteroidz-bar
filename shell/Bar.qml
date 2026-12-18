@@ -378,11 +378,19 @@ Scope {
     // a list of rows. Menus and panels share one popover for the same reason
     // there is only one of either: two would need z-order arbitration and a
     // grab each.
+    //
+    // Both open calls are toggles OF THEIR PILL: the pill whose menu is up
+    // closes it, and any other pill switches the popover to its own. The
+    // bar's catcher leaves the pills clickable while a menu is up, so a click
+    // on a second pill used to land here, close the first menu and open
+    // nothing -- every module had to re-check ownership to do better, and
+    // most did not.
     function showPanel(item, component) {
-        if (menu.visible) {
+        if (menuBelongsTo(item)) {
             menu.visible = false;
             return;
         }
+        menu.visible = false;
         menu.rows = [];
         aimAt(item);
         menu.panel = component;
@@ -394,10 +402,11 @@ Scope {
     // the pill rather than to the pointer, so the panel stays put while the
     // menu is up and lands in the same place every time.
     function showMenu(item, rows) {
-        if (menu.visible) {
+        if (menuBelongsTo(item)) {
             menu.visible = false;
             return;
         }
+        menu.visible = false;
         aimAt(item);
         // Clear any panel: the popover is shared, and a menu opened after a
         // settings panel would otherwise draw the panel with the menu's rows
