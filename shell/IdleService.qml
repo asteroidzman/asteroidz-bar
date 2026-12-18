@@ -38,8 +38,8 @@ Singleton {
     id: root
 
     // A property READ, not an accessor call: a QML binding tracks properties,
-    // so binding straight to BarConfig.numOf(...) would evaluate once, before
-    // the config file has been read, and stay there. See the note in Cfg.qml.
+    // so binding straight to an accessor call would evaluate once, before the
+    // config file has been read, and stay there. See the note in Cfg.qml.
     readonly property var cfg: BarConfig.groups.idle || ({})
 
     readonly property bool enabled: Cfg.flag(cfg, "enable", false)

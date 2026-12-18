@@ -100,69 +100,6 @@ Singleton {
 
     Component.onCompleted: reparse()
 
-    // ── everything else ─────────────────────────────────────────────────────
-    //
-    // One object per block, holding whatever the file said. Read through the
-    // typed accessors below rather than directly, so a missing key is the
-    // default rather than `undefined` reaching a binding.
-    function groupOf(g) {
-        const v = groups[g];
-        return (v && typeof v === "object") ? v : ({});
-    }
-
-    function numOf(g, key, fallback) {
-        const v = groupOf(g)[key];
-        if (v === undefined || v === null || v === "")
-            return fallback;
-        const n = Number(v);
-        return isNaN(n) ? fallback : n;
-    }
-
-    function strOf(g, key, fallback) {
-        const v = groupOf(g)[key];
-        return (v === undefined || v === null || v === "") ? fallback : String(v);
-    }
-
-    // For values where EMPTY IS AN ANSWER -- a module list, where "" means
-    // "draw nothing here" rather than "unset, use the default".
-    function strOrEmptyOf(g, key, fallback) {
-        const v = groupOf(g)[key];
-        return (v === undefined || v === null) ? fallback : String(v);
-    }
-
-    // KDL spells booleans `#true` / `#false`; a config written by hand may well
-    // say `true` or `1`. All three mean the same thing and none of them should
-    // need looking up.
-    function flagOf(g, key, fallback) {
-        const v = groupOf(g)[key];
-        if (v === undefined || v === null || v === "")
-            return fallback;
-        const s = String(v).toLowerCase();
-        return s === "#true" || s === "true" || s === "1" || s === "yes";
-    }
-
-    // "#RRGGBBAA" or "#RRGGBB", the way a person writes a colour. The
-    // compositor's IPC sends four floats instead, because a hex string has to
-    // pick a byte order and CSS and Qt disagree -- but that argument is about
-    // a WIRE format between two programs. In a file a human edits, hex is what
-    // they will type, and there is only one reader.
-    function colOf(g, key, fallback) {
-        const v = groupOf(g)[key];
-        if (v === undefined || v === null || v === "")
-            return fallback;
-        const s = String(v).replace(/^#/, "");
-        if (s.length !== 6 && s.length !== 8)
-            return fallback;
-        const b = [];
-        for (let i = 0; i < s.length; i += 2) {
-            const n = parseInt(s.substr(i, 2), 16);
-            if (isNaN(n))
-                return fallback;
-            b.push(n / 255);
-        }
-        return Qt.rgba(b[0], b[1], b[2], b.length === 4 ? b[3] : 1);
-    }
-
     // ── the modules the bar can draw ────────────────────────────────────────
     //
     // This list must match the `case` labels in modules/ModuleLoader.qml, which
