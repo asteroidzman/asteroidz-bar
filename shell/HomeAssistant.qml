@@ -174,9 +174,11 @@ Singleton {
         request("POST", "/api/services/" + domain + "/" + service, data, changed => root.take(changed));
     }
 
-    onTokenChanged: refresh()
-    onEntitiesChanged: refresh()
-    Component.onCompleted: refresh()
+    // Called later, once: the config arrives a property at a time, and each
+    // would otherwise be its own round of requests.
+    onTokenChanged: Qt.callLater(refresh)
+    onEntitiesChanged: Qt.callLater(refresh)
+    Component.onCompleted: Qt.callLater(refresh)
 
     Timer {
         interval: 30 * 1000
