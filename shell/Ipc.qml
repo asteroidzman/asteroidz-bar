@@ -44,18 +44,10 @@ Singleton {
     // which would race with the very first change. That initial push is also
     // what makes RECONNECTING sound: a re-subscribe replays the full current
     // state, so nothing accumulated during an outage is missed.
-    //
-    // `path` is for a socket that is NOT the compositor's but keeps the same
-    // contract -- one JSON command line in, JSON lines out, `watch` streaming
-    // and everything else one reply then EOF. matrix-service (see
-    // WhatsAppService.qml) is that, and it needs exactly the reconnection and
-    // lifetime handling below; a second copy of all of it would be the same
-    // hard-won lessons with a second chance to forget one.
-    function watch(command, onJson, path) {
-        const target = path || socketPath;
-        if (target === "")
+    function watch(command, onJson) {
+        if (socketPath === "")
             return null;
-        return open(target, sock => sock.write(command + "\n"), line => {
+        return open(socketPath, sock => sock.write(command + "\n"), line => {
             if (line.length === 0)
                 return;
             try {
@@ -217,16 +209,12 @@ Singleton {
     // `onJson` receives the parsed reply. It is not called at all if the
     // compositor is not there, which is the same "draw defaults, do not
     // refuse" stance the rest of this singleton takes.
-    //
-    // `path` as for watch(): another socket with the same contract.
-    function request(command, onJson, path) {
-        const target = path || socketPath;
-        if (target === "")
+    function request(command, onJson) {
+        if (socketPath === "")
             return;
         requestComponent.createObject(root, {
             command: command,
-            handler: onJson,
-            path: target
+            handler: onJson
         });
     }
 

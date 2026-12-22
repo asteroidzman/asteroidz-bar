@@ -99,7 +99,9 @@ Item {
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideLeft
             textFormat: Text.PlainText
-            text: !WhatsAppService.running ? "matrix-service is not running"
+            text: !WhatsAppService.running ? "WhatsApp client unavailable"
+                : WhatsAppService.qr ? "Scan to link"
+                : WhatsAppService.needsPairing ? "Not linked"
                 : !WhatsAppService.online ? "offline"
                 : WhatsAppService.userId
             color: WhatsAppService.running && WhatsAppService.online
@@ -287,7 +289,7 @@ Item {
             anchors.fill: parent
             visible: chatList.count === 0
             wrapMode: Text.WordWrap
-            text: WhatsAppService.running ? "No chats." : ""
+            text: WhatsAppService.online ? "No chats." : ""
             color: root.dim
             font.family: Cfg.fontFamily
             font.pointSize: Cfg.fontSizeSmall
@@ -307,12 +309,30 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            visible: root.chat === null
-            text: "Pick a chat."
-            color: root.dim
+            visible: root.chat === null && !WhatsAppService.qr
+            text: WhatsAppService.needsPairing ? "Link a device" :
+                  WhatsAppService.online ? "Pick a chat." : "Connecting…"
+            TapHandler {
+                enabled: WhatsAppService.needsPairing
+                onTapped: {
+                    WhatsAppService.needsPairing = false;
+                    WhatsAppService.request({ cmd: "pair" });
+                }
+            }
+            color: WhatsAppService.needsPairing ? Cfg.focusBg : root.dim
+            font.underline: WhatsAppService.needsPairing
             font.family: Cfg.fontFamily
             font.pointSize: Cfg.fontSizeSmall
             font.weight: Cfg.fontWeight
+        }
+
+        Image {
+            anchors.centerIn: parent
+            width: Math.min(parent.width, parent.height)
+            height: width
+            source: WhatsAppService.qr
+            smooth: false
+            cache: false
         }
 
         Text {
@@ -397,7 +417,13 @@ Item {
                     visible: parent.shown
                     horizontalAlignment: Text.AlignHCenter
                     text: WhatsAppService.loadingOlder ? "loading…"
-                                                       : "start of the conversation"
+                        : WhatsAppService.waitingForPhone ? "waiting for phone…"
+                        : "Load older messages from phone"
+                    font.underline: WhatsAppService.atStart && !WhatsAppService.waitingForPhone
+                    TapHandler {
+                        enabled: WhatsAppService.atStart && WhatsAppService.online
+                        onTapped: WhatsAppService.requestOlder()
+                    }
                     color: root.dim
                     font.family: Cfg.fontFamily
                     font.pointSize: Cfg.fontSizeSmall * 0.85
@@ -415,7 +441,7 @@ Item {
                 required property real ts
                 required property string body
                 required property string kind
-                required property string mxc
+                required property string mediaId
                 required property string reply_to
                 required property bool edited
 
@@ -444,10 +470,10 @@ Item {
                     return i >= 0 ? WhatsAppService.messages.get(i) : null;
                 }
 
-                readonly property bool isImage: kind === "image" && mxc !== ""
+                readonly property bool isImage: kind === "image" && mediaId !== ""
                 readonly property string imagePath:
-                    isImage && WhatsAppService.media[mxc] !== undefined
-                        ? WhatsAppService.media[mxc] : ""
+                    isImage && WhatsAppService.media[mediaId] !== undefined
+                        ? WhatsAppService.media[mediaId] : ""
 
                 // An image's body is its caption when it has one and its
                 // FILENAME when it does not; a filename under a picture is
@@ -470,7 +496,7 @@ Item {
                 readonly property color ink: own
                     ? Cfg.legibleOn(Cfg.focusFg, Cfg.focusBg) : Cfg.fg
 
-                Component.onCompleted: if (isImage) WhatsAppService.fetchMedia(mxc)
+                Component.onCompleted: if (isImage) WhatsAppService.fetchMedia(mediaId)
 
                 width: view.width
                 height: bubble.height
@@ -557,7 +583,7 @@ Item {
                             height: status === Image.Ready && implicitWidth > 0
                                 ? Math.round(width * implicitHeight / implicitWidth)
                                 : Cfg.em(6)
-                            source: msg.imagePath !== "" ? "file://" + msg.imagePath : ""
+                            source: msg.imagePath
                             sourceSize.width: width * 2
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
@@ -620,10 +646,10 @@ Item {
             anchors.bottom: sendError.visible ? sendError.top : parent.bottom
             width: parent.width
             visible: root.chat !== null
-            placeholder: WhatsAppService.running ? "message, Enter to send"
+            placeholder: WhatsAppService.online ? "message, Enter to send"
                                                  : "not connected"
             onCommitted: text => {
-                if (text.trim() === "" || !WhatsAppService.running)
+                if (text.trim() === "" || !WhatsAppService.online)
                     return;
                 sendError.text = "";
                 WhatsAppService.send(text, (ok, error) => {

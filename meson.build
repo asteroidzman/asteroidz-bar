@@ -1,7 +1,7 @@
 project(
 	'asteroidz-bar',
 	['c', 'cpp'],
-	version: '0.8.0',
+	version: '0.9.0',
 	license: 'MIT',
 	meson_version: '>=0.59.0',
 	default_options: ['cpp_std=c++20'],
@@ -391,6 +391,17 @@ configure_file(
 	install_mode: 'rwxr-xr-x',
 )
 
+go = find_program('go')
+whatsapp_dir = meson.current_source_dir() / 'whatsapp'
+custom_target('asteroidz-whatsapp',
+	input: ['whatsapp/main.go', 'whatsapp/go.mod', 'whatsapp/go.sum'],
+	output: 'asteroidz-whatsapp',
+	command: [go, '-C', whatsapp_dir, 'build', '-trimpath',
+	          '-o', meson.current_build_dir() / 'asteroidz-whatsapp', '.'],
+	install: true,
+	install_dir: get_option('bindir'),
+)
+
 # ── tests ────────────────────────────────────────────────────────────────────
 #
 # Pure functions only. Anything needing a compositor, a bus or a running bar
@@ -414,3 +425,5 @@ test(
 		build_by_default: false,
 	),
 )
+
+test('whatsapp', go, args: ['-C', whatsapp_dir, 'test', '.'])

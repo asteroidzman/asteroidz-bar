@@ -1,28 +1,5 @@
 pragma Singleton
 
-// WhatsApp, as the Matrix client sees it.
-//
-// The chats are bridged into Matrix, and the Matrix client (matrix-rust) runs
-// a background process that holds the session -- the sync loop, the crypto
-// store, the media cache -- and serves the bridged chats on a socket. That
-// split is deliberate: a Matrix session is minutes of state to build and a
-// shell is restarted on every config edit, so the shell is a CLIENT of the
-// session rather than the owner of one.
-//
-// The protocol is the compositor's shape, which is why this goes through
-// Ipc.qml with a different path instead of a socket of its own: one JSON line
-// in; `watch` streams, everything else answers one line and hangs up. Ipc
-// already knows how to rebuild a Socket whose connect failed -- a failed
-// attempt is terminal per Socket object, see the long note there -- and
-// matrix-service not running yet is the ordinary case at login, not an error.
-//
-// What arrives on the watch:
-//   {"type":"state","connected":bool,"user_id":str}
-//   {"type":"chats","chats":[...]}            the full list, newest first
-//   {"type":"message","room_id":..,"message":{...}}   new, or an edit of one
-//   {"type":"redacted","room_id":..,"event_id":..}
-// and the one-shot commands are `messages`, `send`, `mark_read` and `media`.
-
 import Quickshell
 import Quickshell.Io
 import QtQuick
@@ -31,25 +8,35 @@ import "."
 Singleton {
     id: root
 
-    // Under XDG_RUNTIME_DIR for the reason MPD's socket is: it is already
-    // scoped to this user, and a chat history is not something anything else
-    // on the machine should be able to dial.
-    readonly property string socketPath:
-        (Quickshell.env("XDG_RUNTIME_DIR") || "/run/user/1000")
-        + "/matrix-service.sock"
+    readonly property bool running: client.running
+    property bool needsPairing: false
+    property string qr: ""
+    property int nextId: 0
+    property var pending: ({})
 
-    // ── the subscription ────────────────────────────────────────────────────
-    //
-    // Opened once, for the life of the shell. The server replays the full
-    // state and chat list on every (re)subscribe, so a restart of the service
-    // converges without this having to know it happened.
-    property var watcher: null
+    Timer {
+        id: restart
+        interval: 5000
+        onTriggered: client.running = true
+    }
 
-    // Whether the SOCKET is up -- the service is running. Not the same as
-    // `online`, which is whether the service itself has a working Matrix
-    // session: it can be running and still be logging in, or offline.
-    readonly property bool running:
-        watcher !== null && watcher.connected
+    Process {
+        id: client
+        command: ["asteroidz-whatsapp"]
+        stdinEnabled: true
+        running: true
+        stdout: SplitParser {
+            onRead: line => root.onEvent(JSON.parse(line))
+        }
+        onExited: {
+            root.online = false;
+            root.qr = "";
+            root.pending = ({});
+            root.mediaPending = ({});
+            root.loadingOlder = false;
+            restart.restart();
+        }
+    }
 
     property bool online: false
     property string userId: ""
@@ -65,19 +52,36 @@ Singleton {
         return n;
     }
 
-    Component.onCompleted: {
-        root.watcher = Ipc.watch(JSON.stringify({ cmd: "watch" }),
-                                 ev => root.onEvent(ev), root.socketPath);
-    }
-
     function onEvent(ev) {
-        if (ev.type === "state") {
+        if (ev.id !== undefined) {
+            const callback = pending[ev.id];
+            delete pending[ev.id];
+            if (callback)
+                callback(ev);
+        } else if (ev.type === "reset" || ev.pair) {
+            root.open("");
+            root.chats = [];
+            root.media = ({});
+            root.online = false;
+            root.needsPairing = !!ev.pair;
+        } else if (ev.type === "cleared") {
+            if (root.room === ev.room_id) {
+                root.open("");
+                root.media = ({});
+            }
+        } else if (ev.type === "older" && ev.room_id === root.room) {
+            historyTimeout.stop();
+            root.atStart = false;
+            root.loadOlder();
+        } else if (ev.type === "history") {
+            if (root.viewers && root.room)
+                root.open(root.room);
+        } else if (ev.type === "state") {
+            root.qr = ev.qr || "";
             root.online = !!ev.connected;
             root.userId = ev.user_id || "";
-            // A new connection. Anything that was being fetched on the old
-            // one may never be answered, so forget that it was asked: the
-            // next delegate that wants it asks again.
-            root.mediaPending = ({});
+            if (root.online && root.viewers && root.room)
+                root.open(root.room);
         } else if (ev.type === "chats") {
             root.chats = ev.chats || [];
         } else if (ev.type === "message") {
@@ -125,13 +129,30 @@ Singleton {
     // Whether the oldest message of the chat has been loaded.
     property bool atStart: false
     property bool loadingOlder: false
+    readonly property bool waitingForPhone: historyTimeout.running
+
+    Timer {
+        id: historyTimeout
+        interval: 30000
+    }
+
+    function requestOlder() {
+        if (!online || !room || waitingForPhone || !messages.count)
+            return;
+        historyTimeout.restart();
+        const chat = room;
+        request({ cmd: "older", room_id: chat }, r => {
+            if (r.type === "error" && root.room === chat)
+                historyTimeout.stop();
+        });
+    }
 
     // How many messages a page is. Enough to fill the view and some, so the
     // first scroll up is already into history rather than into a fetch.
     readonly property int pageSize: 50
 
     // Roles must be ONE type per role for a ListModel, and the protocol sends
-    // null for an absent mxc or reply. Normalised on the way in, so every row
+    // null for an absent mediaId or reply. Normalised on the way in, so every row
     // has the same shape whichever arrived first.
     function norm(m) {
         return {
@@ -142,7 +163,7 @@ Singleton {
             ts: m.ts || 0,
             body: m.body || "",
             kind: m.kind || "text",
-            mxc: m.mxc || "",
+            mediaId: m.mediaId || "",
             reply_to: m.reply_to || "",
             edited: !!m.edited
         };
@@ -169,10 +190,16 @@ Singleton {
     }
 
     function request(obj, done) {
-        Ipc.request(JSON.stringify(obj), done || null, root.socketPath);
+        if (!running)
+            return;
+        obj.id = ++nextId;
+        if (done)
+            pending[obj.id] = done;
+        client.write(JSON.stringify(obj) + "\n");
     }
 
     function open(roomId) {
+        historyTimeout.stop();
         root.room = roomId;
         messages.clear();
         root.atStart = false;
@@ -246,26 +273,22 @@ Singleton {
 
     // ── media ───────────────────────────────────────────────────────────────
     //
-    // An mxc:// URI is resolved by the service into a file it has downloaded,
-    // and remembered here for the life of the shell: the same image is drawn
-    // again every time a chat is reopened, and asking for it again would cost
-    // a round trip for a path that does not change.
-    //
     // Reassigned rather than mutated, because a property holding a JS object
     // does not notify when a key is added to it -- the image waiting on the
     // answer would never see it arrive.
     property var media: ({})
     property var mediaPending: ({})
 
-    function fetchMedia(mxc) {
-        if (mxc === "" || media[mxc] !== undefined || mediaPending[mxc])
+    function fetchMedia(mediaId) {
+        if (mediaId === "" || media[mediaId] !== undefined || mediaPending[mediaId])
             return;
-        mediaPending[mxc] = true;
-        request({ cmd: "media", mxc: mxc }, r => {
+        mediaPending[mediaId] = true;
+        request({ cmd: "media", mediaId: mediaId }, r => {
+            delete root.mediaPending[mediaId];
             if (r.type !== "media")
                 return;
             const next = Object.assign({}, root.media);
-            next[mxc] = r.path;
+            next[mediaId] = r.path;
             root.media = next;
         });
     }

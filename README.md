@@ -1125,6 +1125,21 @@ Super+v { spawn "qs -p /usr/share/asteroidz-bar/shell.qml ipc call clipboard tog
 compares, or the panel opens on all of them at once. `pause` and `clear` are
 there too.
 
+## WhatsApp
+
+Add `whatsapp` to the bar, click its icon and choose **Link a device**.
+On your phone, open WhatsApp → Linked devices → Link a device and scan the
+code in the panel. The existing `qs ipc call whatsapp toggle` shortcut works.
+
+Meson builds `asteroidz-whatsapp` with Go 1.26 or newer and a C compiler.
+The bar runs it while the module is loaded. It uses WhatsMeow, an unofficial
+WhatsApp client. History starts with what the phone syncs to the new device.
+
+Session keys and a plaintext SQLite chat cache live under
+`$XDG_DATA_HOME/asteroidz-bar/whatsapp` (normally
+`~/.local/share/asteroidz-bar/whatsapp`). To remove the local data, unlink
+the device on the phone, stop the bar and delete that directory.
+
 ## Agents
 
 `agents` in a module list. The Claude Code sessions running on this machine:
